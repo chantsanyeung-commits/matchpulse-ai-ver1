@@ -1,0 +1,877 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow, noarchive" />
+  <title>MatchPulse AI — 每日球賽賽果預測與實戰評估系統 v4.1</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+
+  <!-- Private ACCESS_PIN Full-Screen Lock Overlay (Cloud Private Mode) -->
+  <div id="privateLockOverlay" class="private-lock-overlay hidden">
+    <div class="private-lock-card">
+      <div class="lock-emblem">🔐</div>
+      <div>
+        <h2 style="margin:0;font-size:18px;font-weight:900;color:#fff;">MatchPulse AI 私人存取</h2>
+        <p style="margin:6px 0 0;font-size:12px;color:var(--text-muted);line-height:1.5;">
+          此網站僅供個人電腦與手機專用。請輸入你於 Vercel 設定嘅 <code style="color:var(--emerald);">ACCESS_PIN</code>，輸入一次即自動記住此裝置。
+        </p>
+      </div>
+      <div style="text-align:left;">
+        <label class="field-label" for="pinInput">私人存取密碼 (ACCESS_PIN)</label>
+        <input id="pinInput" type="password" placeholder="輸入私人密碼..." class="input input-center mono" style="font-size:16px;padding:11px;" onkeydown="if(event.key==='Enter') AppUI.submitPin();" />
+      </div>
+      <div id="pinErrorMsg" class="hidden" style="font-size:12px;color:var(--rose);font-weight:700;"></div>
+      <button id="pinUnlockBtn" type="button" class="btn btn-primary btn-lg" onclick="AppUI.submitPin()">🔓 解鎖並記住此裝置</button>
+    </div>
+  </div>
+
+  <!-- Mobile Sidebar Backdrop -->
+  <div id="sidebarBackdrop" class="sidebar-backdrop hidden" onclick="AppUI.toggleSidebar(false)"></div>
+
+  <!-- Toast Box -->
+  <div id="toastBox" class="toast hidden"></div>
+
+  <div class="app-shell">
+    <!-- ================================================================
+         LEFT NAVIGATION RAIL
+         ================================================================ -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-icon">⚽</div>
+        <div>
+          <div class="brand-title">MatchPulse AI</div>
+          <div class="brand-sub">每日賽事 × v3.8 歐亞引擎</div>
+        </div>
+      </div>
+
+      <div class="sidebar-body">
+        <!-- Connection & Private Mode Status -->
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+          <span id="sideModeBadge" class="pill pill-amber" style="font-size:10.5px;">🟡 本機示範模式</span>
+          <button id="sideLockBtn" type="button" class="btn btn-ghost btn-sm hidden" style="padding:3px 8px;font-size:10.5px;" onclick="AppUI.lockDevice()">🔒 鎖定</button>
+        </div>
+
+        <!-- Active Match Quick Summary -->
+        <div class="sidebar-match-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+            <span class="pill pill-emerald" style="font-size:10px;padding:2px 8px;">目前焦點賽事</span>
+            <button type="button" class="btn btn-ghost btn-sm" style="padding:3px 7px;font-size:10px;" onclick="AppUI.switchView('setup'); AppUI.switchSetupTab('quick');">+ 手動建場</button>
+          </div>
+          <div id="sideMatchTeams" class="sidebar-match-teams">-- VS --</div>
+          <div id="sideMatchMeta" class="sidebar-match-meta">--</div>
+          <div class="sidebar-mini-score">
+            <span style="color:var(--text-muted);">最熱預測</span>
+            <strong id="sideMiniScore" class="mono" style="color:var(--emerald);font-size:13px;">--</strong>
+            <span id="sideMiniConf" class="mono" style="color:var(--amber);font-weight:800;">--</span>
+          </div>
+        </div>
+
+        <!-- Primary Views -->
+        <div>
+          <div class="nav-section-label">工作區導覽</div>
+          <nav class="nav-list">
+            <button id="navLobby" type="button" class="nav-item active" onclick="AppUI.switchView('lobby')">
+              <span class="nav-icon">📅</span>
+              <span>每日賽程大廳</span>
+              <span id="sideTodayCount" class="nav-badge mono">0</span>
+            </button>
+            <button id="navPredict" type="button" class="nav-item" onclick="AppUI.switchView('predict')">
+              <span class="nav-icon">🎯</span>
+              <span>賽果預測中心</span>
+            </button>
+            <button id="navStudio" type="button" class="nav-item" onclick="AppUI.switchView('studio')">
+              <span class="nav-icon">🎛️</span>
+              <span>模型調校與馬會盤口</span>
+            </button>
+            <button id="navAnalytics" type="button" class="nav-item" onclick="AppUI.switchView('analytics')">
+              <span class="nav-icon">📊</span>
+              <span>深度數據分析室</span>
+            </button>
+            <button id="navSetup" type="button" class="nav-item" onclick="AppUI.switchView('setup')">
+              <span class="nav-icon">📥</span>
+              <span>賽事管理 ＆ AI 情報</span>
+              <span id="sideHistoryCount" class="nav-badge mono">0</span>
+            </button>
+          </nav>
+        </div>
+
+        <!-- Quick Demo Switcher -->
+        <div>
+          <div class="nav-section-label">內置實戰示範</div>
+          <div class="sidebar-demos">
+            <button type="button" class="demo-chip" onclick="AppUI.loadDemo('lecce_sassuolo')">
+              <span>🇮🇹 萊切 vs 薩斯索羅</span>
+              <small>雙4-3-3對攻・弱副選龍・大2.5</small>
+            </button>
+            <button type="button" class="demo-chip" onclick="AppUI.loadDemo('monterrey')">
+              <span>🧤 蒙特雷 vs CF阿美利加</span>
+              <small>歐亞折算・同級正選・替補平替</small>
+            </button>
+            <button type="button" class="demo-chip" onclick="AppUI.loadDemo('jets')">
+              <span>🗓️ 紐卡素噴射機 vs 柏雷素爾</span>
+              <small>相似盤口造熱・留力深盤閘門</small>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        歐洲五大聯賽＋歐聯／歐霸 · 按需 AI 聯網分析＋快取 · 私人電腦手機同步
+      </div>
+    </aside>
+
+    <!-- ================================================================
+         MAIN CONTENT AREA
+         ================================================================ -->
+    <div class="main-area">
+      <!-- Sticky Topbar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="mobile-menu-btn" onclick="AppUI.toggleSidebar(true)" aria-label="開啟選單">☰</button>
+          <div class="topbar-breadcrumb">
+            <div id="topMatchName" class="topbar-match-name">📅 每日賽程大廳</div>
+            <div id="topMatchSub" class="topbar-match-sub">歐洲五大聯賽 · 歐聯 · 歐霸</div>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <button type="button" class="btn btn-secondary" onclick="AppUI.switchView('lobby')">
+            📅 <span class="hide-sm">每日賽程</span>
+          </button>
+          <button type="button" class="btn btn-amber" onclick="AppUI.switchView('setup'); AppUI.switchSetupTab('paste');">
+            📥 <span class="hide-sm">貼 JSON / 填賠率</span>
+          </button>
+          <button type="button" class="btn btn-indigo" onclick="AppUI.copyGeminiReview()">
+            🤖 <span class="hide-sm">Gemini 覆核</span>
+          </button>
+          <button type="button" class="btn btn-ghost" onclick="AppUI.copyBriefReport()">
+            📤 <span class="hide-sm">簡報</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="workspace">
+
+        <!-- ==============================================================
+             VIEW 0: 📅 每日賽程大廳 (Daily Matchday Lobby — Default Landing)
+             ============================================================== -->
+        <section id="viewLobby" class="view-section" style="display:flex;flex-direction:column;gap:16px;">
+          <div class="card" style="display:flex;flex-direction:column;gap:14px;">
+            <div class="card-header" style="margin-bottom:0;">
+              <div>
+                <h2 class="card-title" style="font-size:17px;">📅 每日球賽名單與預測中心</h2>
+                <p class="card-subtitle">涵蓋英超、意甲、西甲、德甲、法甲、歐聯及歐霸 · 點擊任何一場即睇快取分析或按需即時跑 AI</p>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+                <span id="lobbyModeBadge" class="pill pill-amber">🟡 本機示範模式</span>
+                <input id="lobbyDatePicker" type="date" onchange="AppUI.selectLobbyDate(this.value)" class="input mono" style="width:auto;padding:6px 10px;" />
+                <button id="lobbySyncBtn" type="button" class="btn btn-primary" onclick="AppUI.syncCloudFixtures()">🔄 同步最新賽程</button>
+              </div>
+            </div>
+
+            <!-- Date Shortcut Strip -->
+            <div id="lobbyDateStrip" class="date-strip"></div>
+
+            <!-- 7-League Filter Pills -->
+            <div id="lobbyLeagueFilters" class="league-filter-row"></div>
+          </div>
+
+          <!-- Grouped Fixture Cards Container -->
+          <div id="lobbyFixturesContainer" style="display:flex;flex-direction:column;gap:16px;"></div>
+        </section>
+
+        <!-- ==============================================================
+             VIEW 1: 🎯 賽果預測中心 (Single-Match Prediction Center)
+             ============================================================== -->
+        <section id="viewPredict" class="view-section hidden" style="display:flex;flex-direction:column;gap:16px;">
+
+          <!-- Single-Match Cloud Context Bar -->
+          <div id="matchContextBar" class="match-context-bar">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="AppUI.switchView('lobby')">← 返回每日賽程</button>
+              <span id="ctxBarStatus" class="pill pill-cyan">📌 示範場次</span>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+              <button id="btnRefreshAi" type="button" class="btn btn-primary btn-sm" onclick="AppUI.triggerAiAnalysis(true)">🔄 臨場更新 AI 分析</button>
+              <button id="btnSaveHkjcTop" type="button" class="btn btn-amber btn-sm" onclick="AppUI.saveHkjcToCloud()">💾 儲存馬會賠率</button>
+            </div>
+          </div>
+
+          <!-- Animated Progress Banner while Gemini Search Grounding Runs -->
+          <div id="aiProgressBanner" class="card hidden" style="border-color:var(--emerald-border);display:flex;align-items:center;gap:14px;">
+            <span class="spinner" style="width:24px;height:24px;"></span>
+            <div>
+              <div style="font-size:13.5px;font-weight:800;color:var(--emerald);">🤖 正在調用 Gemini 聯網搜料 ＆ 執行 v3.8 16 大鐵律分析...</div>
+              <div id="aiProgressSub" style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">正在核實最新積分榜、近況、傷停正選、近10場 npxG 與歐亞多莊賠率（一般需 15–30 秒，完成後自動存庫快取）</div>
+            </div>
+          </div>
+
+          <!-- On-Demand Launchpad (Shown when a Lobby Match is NOT YET analyzed) -->
+          <div id="unanalyzedPanel" class="unanalyzed-card hidden">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+              <span id="uaLeague" class="pill pill-cyan">--</span>
+              <span id="uaKickoff" class="pill mono">--</span>
+            </div>
+            <div style="text-align:center;padding:6px 0;">
+              <div style="font-size:11px;font-weight:800;color:var(--amber);letter-spacing:0.06em;">⚡ 此場球賽尚未生成 AI 分析快取</div>
+              <h2 id="uaTitle" style="margin:6px 0 4px;font-size:24px;font-weight:900;color:#fff;">-- VS --</h2>
+              <p id="uaSub" style="margin:0;font-size:12.5px;color:var(--text-muted);">你可以先選填香港馬會即時賠率，然後一鍵啟動 Gemini 聯網分析（或複製指令手動貼 JSON）</p>
+            </div>
+
+            <!-- Optional Quick HKJC Pre-fill before Running AI -->
+            <div class="grid-2">
+              <div class="card-subtle" style="border-color:var(--cyan-border);">
+                <strong style="font-size:11.5px;color:var(--cyan);display:block;margin-bottom:8px;">🎯 選填：馬會全場讓球（主隊視角）</strong>
+                <div class="grid-3" style="gap:6px;">
+                  <input id="uaAhLine" type="text" placeholder="盤口 如 -0.5" class="input input-center input-amber mono" />
+                  <input id="uaAhHome" type="number" step="0.01" placeholder="主隊水" class="input input-center mono" />
+                  <input id="uaAhAway" type="number" step="0.01" placeholder="客隊水" class="input input-center mono" />
+                </div>
+              </div>
+              <div class="card-subtle" style="border-color:var(--emerald-border);">
+                <strong style="font-size:11.5px;color:var(--emerald);display:block;margin-bottom:8px;">⚽ 選填：馬會全場大小球</strong>
+                <div class="grid-3" style="gap:6px;">
+                  <input id="uaOuLine" type="text" placeholder="球線 如 2.5" value="2.5" class="input input-center input-emerald mono" />
+                  <input id="uaOuOver" type="number" step="0.01" placeholder="大球水" class="input input-center mono" />
+                  <input id="uaOuUnder" type="number" step="0.01" placeholder="細球水" class="input input-center mono" />
+                </div>
+              </div>
+            </div>
+
+            <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:10px;padding-top:4px;">
+              <button type="button" class="btn btn-primary btn-lg" onclick="AppUI.triggerAiAnalysis(false)">⚡ 一鍵 AI 聯網搜料 ＆ 預測賽果</button>
+              <button type="button" class="btn btn-indigo" onclick="AppUI.copyPromptForActiveFixture()">📋 複製 16 大鐵律指令（手動問 Gemini）</button>
+              <button type="button" class="btn btn-secondary" onclick="AppUI.switchView('setup'); AppUI.switchSetupTab('paste');">📥 直接貼上 JSON 綁定此場</button>
+            </div>
+          </div>
+
+          <!-- Full Analyzed Match Dashboard Wrapper -->
+          <div id="analyzedDashboardWrap" style="display:flex;flex-direction:column;gap:18px;">
+            <!-- Hero Final Result Forecast Scoreboard -->
+            <div class="hero-match-card">
+              <div class="hero-top-meta">
+                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+                  <span id="heroLeague" class="pill pill-emerald">--</span>
+                  <span id="heroDate" class="pill mono">--</span>
+                  <span id="heroExtSource" class="pill pill-cyan">--</span>
+                </div>
+                <div id="heroTags" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+              </div>
+
+              <div class="hero-scoreboard">
+                <div class="team-side home">
+                  <div class="team-header-row">
+                    <div id="heroHomeCrest" class="team-crest home">主</div>
+                    <div>
+                      <div style="font-size:10.5px;font-weight:800;color:var(--cyan);letter-spacing:0.06em;">HOME 主隊</div>
+                      <div id="heroHomeName" class="team-name-lg">--</div>
+                    </div>
+                  </div>
+                  <div id="heroHomeRank" class="team-rank-line">--</div>
+                  <div class="team-lambda-pill">
+                    <span>全場預期入球 λ</span>
+                    <strong id="heroHomeLam" class="mono" style="color:var(--cyan);font-size:14px;">--</strong>
+                  </div>
+                </div>
+
+                <div class="score-center-box">
+                  <span class="score-kicker">AI 預測最熱最終比數</span>
+                  <div id="heroPredScore" class="predicted-score-digits mono">--</div>
+                  <div id="heroPredProb" class="score-prob-sub mono">出現機率 --% · 公平賠 --</div>
+                  <div id="heroXgScore" class="score-xg-sub mono">預期總入球 -- 球</div>
+                  <div id="heroHtScoreHint" class="pill pill-violet mono" style="font-size:10.5px;margin-top:3px;">半場最熱 --</div>
+                </div>
+
+                <div class="team-side away">
+                  <div class="team-header-row">
+                    <div id="heroAwayCrest" class="team-crest away">客</div>
+                    <div>
+                      <div style="font-size:10.5px;font-weight:800;color:var(--rose);letter-spacing:0.06em;">AWAY 客隊</div>
+                      <div id="heroAwayName" class="team-name-lg">--</div>
+                    </div>
+                  </div>
+                  <div id="heroAwayRank" class="team-rank-line">--</div>
+                  <div class="team-lambda-pill">
+                    <span>全場預期入球 λ</span>
+                    <strong id="heroAwayLam" class="mono" style="color:var(--rose);font-size:14px;">--</strong>
+                  </div>
+                </div>
+              </div>
+
+              <div class="prob-bar-wrap">
+                <div class="prob-bar-labels">
+                  <div class="prob-label-item">
+                    <span style="font-size:11px;color:var(--text-muted);font-weight:700;">主勝 (1)</span>
+                    <span id="heroProbH" class="prob-pct mono" style="color:var(--cyan);">--%</span>
+                    <span id="heroFairH" class="mono" style="font-size:11px;color:var(--text-dim);">公平賠 --</span>
+                  </div>
+                  <div class="prob-label-item center">
+                    <span style="font-size:11px;color:var(--text-muted);font-weight:700;">和局 (X)</span>
+                    <span id="heroProbD" class="prob-pct mono" style="color:var(--text-secondary);">--%</span>
+                    <span id="heroFairD" class="mono" style="font-size:11px;color:var(--text-dim);">公平賠 --</span>
+                  </div>
+                  <div class="prob-label-item right">
+                    <span style="font-size:11px;color:var(--text-muted);font-weight:700;">客勝 (2)</span>
+                    <span id="heroProbA" class="prob-pct mono" style="color:var(--rose);">--%</span>
+                    <span id="heroFairA" class="mono" style="font-size:11px;color:var(--text-dim);">公平賠 --</span>
+                  </div>
+                </div>
+
+                <div class="prob-bar-track">
+                  <div id="heroBarH" class="prob-seg-h" style="width:33.3%;"></div>
+                  <div id="heroBarD" class="prob-seg-d" style="width:33.4%;"></div>
+                  <div id="heroBarA" class="prob-seg-a" style="width:33.3%;"></div>
+                </div>
+
+                <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;font-size:11px;color:var(--text-muted);">
+                  <span id="heroExtDevigNote" class="mono">外圍尖莊去水勝率：--</span>
+                  <button type="button" class="btn btn-ghost btn-sm" onclick="AppUI.switchView('studio')">🎛️ 調整參數 / 馬會賠率 →</button>
+                </div>
+              </div>
+
+              <div class="match-script-strip">
+                <div class="script-text">
+                  <strong style="color:var(--emerald);">📖 賽果劇本推演：</strong>
+                  <span id="heroMatchScript">--</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- 6x6 Scoreline Heatmap + Goal Dist & HT/FT Matrix -->
+            <div class="grid-12">
+              <div class="card col-span-7">
+                <div class="card-header">
+                  <div>
+                    <h3 class="card-title">🔥 全場波膽機率矩陣 (0–5 球)</h3>
+                    <p class="card-subtitle">點擊任意比數格，即時檢視出現機率、公平賠率及目前讓球／大小盤結算結果</p>
+                  </div>
+                  <div style="display:flex;gap:6px;">
+                    <button id="scoreViewBtnMatrix" type="button" class="btn btn-primary btn-sm" onclick="AppUI.switchScoreDisplay('matrix')">6×6 熱圖</button>
+                    <button id="scoreViewBtnTop9" type="button" class="btn btn-secondary btn-sm" onclick="AppUI.switchScoreDisplay('top9')">Top 9 卡片</button>
+                  </div>
+                </div>
+                <div id="scoreMatrixContainer"></div>
+                <div id="scoreTop9Container" class="hidden"></div>
+                <div id="scoreInspector" class="score-inspector"><span>點擊上方任何波膽格查看盤口模擬結算</span></div>
+              </div>
+
+              <div style="display:flex;flex-direction:column;gap:16px;" class="col-span-5">
+                <div class="card">
+                  <div class="card-header" style="margin-bottom:10px;">
+                    <div>
+                      <h3 class="card-title">⚽ 總入球數機率分佈</h3>
+                      <p class="card-subtitle">精準評估悶戰、標準局或入球大戰傾向</p>
+                    </div>
+                  </div>
+                  <div id="goalDistContainer" class="goal-bars"></div>
+                  <div id="keyMarketsSummary" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border-subtle);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;"></div>
+                </div>
+
+                <div class="card">
+                  <div class="card-header" style="margin-bottom:10px;">
+                    <div>
+                      <h3 class="card-title">⏱️ 半全場 (HT / FT) 9 象限預測</h3>
+                      <p class="card-subtitle">由上半場 × 下半場泊松卷積推算</p>
+                    </div>
+                    <span id="htSummaryBadge" class="pill pill-violet mono" style="font-size:10.5px;">--</span>
+                  </div>
+                  <div id="htFtGridContainer" class="htft-grid"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 3-Track Decision Engine + Confidence Index SVG Gauge -->
+            <div id="verdictContainer"></div>
+          </div>
+        </section>
+
+        <!-- ==============================================================
+             VIEW 2: 🎛️ 模型調校與馬會盤口 (Model & Odds Studio)
+             ============================================================== -->
+        <section id="viewStudio" class="view-section hidden" style="display:flex;flex-direction:column;gap:16px;">
+          <div class="live-dock">
+            <div class="dock-metric"><span class="label">目前賽事</span><span id="dockTeams" class="val">--</span></div>
+            <div class="dock-metric"><span class="label">最熱波膽</span><span id="dockPredScore" class="val mono" style="color:var(--emerald);">--</span></div>
+            <div class="dock-metric"><span class="label">1X2 勝率</span><span id="dock1x2" class="val mono" style="color:var(--cyan);">--</span></div>
+            <div class="dock-metric"><span class="label">全場 λ</span><span id="dockLam" class="val mono">--</span></div>
+            <div class="dock-metric"><span class="label">信心指數</span><span id="dockConf" class="val mono" style="color:var(--amber);">--</span></div>
+            <div style="display:flex;align-items:center;gap:8px;margin-left:auto;">
+              <span id="dockVerdict" class="pill pill-emerald" style="max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">--</span>
+              <button type="button" class="btn btn-primary btn-sm" onclick="AppUI.switchView('predict')">返回預測總覽 →</button>
+            </div>
+          </div>
+
+          <div class="seg-tabs">
+            <button id="studioBtnOdds" type="button" class="seg-btn active" onclick="AppUI.switchStudioTab('odds')">💰 馬會實盤賠率 ＆ 注碼</button>
+            <button id="studioBtnNpxg" type="button" class="seg-btn" onclick="AppUI.switchStudioTab('npxg')">🎯 近10場 npxG 校準</button>
+            <button id="studioBtnPeer" type="button" class="seg-btn" onclick="AppUI.switchStudioTab('peer')">⚔️ 同級正選 ＆ 往績衰減</button>
+            <button id="studioBtnEuroasia" type="button" class="seg-btn" onclick="AppUI.switchStudioTab('euroasia')">🧭 v3.8 歐亞折算解盤</button>
+            <button id="studioBtnContext" type="button" class="seg-btn" onclick="AppUI.switchStudioTab('context')">🛡️ 臨場微結構 ＆ 傷停 VORP</button>
+          </div>
+
+          <!-- Studio Tab 1: HKJC Odds & Bankroll -->
+          <div id="studioPaneOdds" class="card" style="display:flex;flex-direction:column;gap:16px;">
+            <div class="card-header" style="margin-bottom:0;">
+              <div>
+                <h3 class="card-title">💰 馬會實盤賠率與凱利注碼（全場 ＋ 上半場）</h3>
+                <p class="card-subtitle">填入最新香港馬會賠率即時重算 EV%，撳「💾 儲存馬會賠率」即同步電腦與手機</p>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+                <span id="hkjcOddsSourceBadge" class="pill">ℹ️ 暫以外圍基準盤作參考</span>
+                <button type="button" class="btn btn-amber btn-sm" onclick="AppUI.saveHkjcToCloud()">💾 儲存馬會賠率</button>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="AppUI.fillExternalToHkjc()">🔄 帶入外圍盤</button>
+                <button type="button" class="btn btn-ghost btn-sm" onclick="AppUI.clearHkjcOdds()">🧹 清空</button>
+              </div>
+            </div>
+
+            <div class="grid-3">
+              <div class="card-subtle">
+                <label class="field-label" for="inBankroll">總本金 (HK$)</label>
+                <input id="inBankroll" type="number" step="100" value="10000" oninput="AppUI.recalculate()" class="input input-emerald mono" />
+              </div>
+              <div class="card-subtle">
+                <label class="field-label" for="inKellyFrac">凱利注碼係數</label>
+                <select id="inKellyFrac" onchange="AppUI.recalculate()" class="select">
+                  <option value="0.25" selected>0.25x (1/4 凱利 · 穩健實戰)</option>
+                  <option value="0.15">0.15x (保守輕注)</option>
+                  <option value="0.50">0.50x (半凱利 · 進取)</option>
+                </select>
+              </div>
+              <div class="card-subtle">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                  <label class="field-label" style="margin:0;" for="inAnchorWeight">尖莊 Pinnacle 錨定權重</label>
+                  <span id="anchorWeightLabel" class="mono" style="font-size:12px;font-weight:800;color:var(--cyan);">30%</span>
+                </div>
+                <input id="inAnchorWeight" type="range" min="0" max="60" step="5" value="30" oninput="document.getElementById('anchorWeightLabel').textContent=this.value+'%'; AppUI.recalculate();" class="range-slider" />
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="card-subtle" style="border-color:var(--cyan-border);">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                  <strong style="font-size:12.5px;color:var(--cyan);">🎯 全場亞洲讓球（主隊視角）</strong>
+                  <span id="ftAhPreview" class="mono" style="font-size:11px;color:var(--amber);font-weight:700;"></span>
+                </div>
+                <div class="grid-3" style="gap:8px;">
+                  <div><label class="field-label" for="inAhLine">主隊讓球盤口</label><input id="inAhLine" type="text" placeholder="-0.25 / +1.5" oninput="AppUI.onManualHkjcEdit()" class="input input-center input-amber mono" /></div>
+                  <div><label class="field-label" for="inAhHomeOdds">馬會主隊水</label><input id="inAhHomeOdds" type="number" step="0.01" placeholder="1.88" oninput="AppUI.onManualHkjcEdit()" class="input input-center mono" /></div>
+                  <div><label class="field-label" for="inAhAwayOdds">馬會客隊水</label><input id="inAhAwayOdds" type="number" step="0.01" placeholder="1.94" oninput="AppUI.onManualHkjcEdit()" class="input input-center mono" /></div>
+                </div>
+              </div>
+
+              <div class="card-subtle" style="border-color:var(--emerald-border);">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                  <strong style="font-size:12.5px;color:var(--emerald);">⚽ 全場入球大細</strong>
+                  <span id="ftOuPreview" class="mono" style="font-size:11px;color:var(--emerald);font-weight:700;"></span>
+                </div>
+                <div class="grid-3" style="gap:8px;">
+                  <div><label class="field-label" for="inOuLine">全場球線</label><input id="inOuLine" type="text" placeholder="2.5 / 2.75" oninput="AppUI.onManualHkjcEdit()" class="input input-center input-emerald mono" /></div>
+                  <div><label class="field-label" for="inOuOverOdds">馬會大球水</label><input id="inOuOverOdds" type="number" step="0.01" placeholder="1.85" oninput="AppUI.onManualHkjcEdit()" class="input input-center mono" /></div>
+                  <div><label class="field-label" for="inOuUnderOdds">馬會細球水</label><input id="inOuUnderOdds" type="number" step="0.01" placeholder="1.95" oninput="AppUI.onManualHkjcEdit()" class="input input-center mono" /></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card-subtle" style="border-color:var(--violet-border);">
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;margin-bottom:10px;">
+                <strong style="font-size:12.5px;color:var(--violet);">⏱️ 上半場賽道盤口輸入（免疫下半場 5 人換人潮）</strong>
+                <span style="font-size:11px;color:var(--text-muted);">留空亦會自動評估半場基準線；填入馬會水即精算 EV</span>
+              </div>
+              <div class="grid-2" style="gap:12px;">
+                <div>
+                  <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-muted);margin-bottom:6px;">
+                    <span>半場主讓盤口 / 半主水 / 半客水</span><span id="htAhPreview" class="mono" style="color:var(--violet);font-weight:700;"></span>
+                  </div>
+                  <div class="grid-3" style="gap:8px;">
+                    <input id="inHtAhLine" type="text" placeholder="0 / +0.5" oninput="AppUI.onManualHkjcEdit()" class="input input-center input-violet mono" />
+                    <input id="inHtAhHomeOdds" type="number" step="0.01" placeholder="半主水" oninput="AppUI.onManualHkjcEdit()" class="input input-center mono" />
+                    <input id="inHtAhAwayOdds" type="number" step="0.01" placeholder="半客水" oninput="AppUI.onManualHkjcEdit()" class="input input-center mono" />
+                  </div>
+                </div>
+                <div>
+                  <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-muted);margin-bottom:6px;">
+                    <span>半場球線 / 半大水 / 半細水</span><span id="htOuPreview" class="mono" style="color:var(--cyan);font-weight:700;"></span>
+                  </div>
+                  <div class="grid-3" style="gap:8px;">
+                    <input id="inHtOuLine" type="text" placeholder="1.0 / 1.5" oninput="AppUI.onManualHkjcEdit()" class="input input-center input-cyan mono" />
+                    <input id="inHtOuOverOdds" type="number" step="0.01" placeholder="半大水" oninput="AppUI.onManualHkjcEdit()" class="input input-center mono" />
+                    <input id="inHtOuUnderOdds" type="number" step="0.01" placeholder="半細水" oninput="AppUI.onManualHkjcEdit()" class="input input-center mono" />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Studio Tab 2: L10 npxG -->
+          <div id="studioPaneNpxg" class="card hidden" style="display:flex;flex-direction:column;gap:14px;">
+            <div class="card-header" style="margin-bottom:0;">
+              <div><h3 class="card-title">🎯 xG 口徑校準：近 10 場非十二碼 (L10 npxG)</h3><p class="card-subtitle">剔除十二碼灌水，精準還原近 10 場運動戰攻防質素</p></div>
+              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+                <span id="npxgStatusPill" class="pill pill-emerald">✅ 已鎖定：近10場 npxG</span>
+                <select id="inNpxgBlendMode" onchange="AppUI.recalculate()" class="select" style="width:auto;min-width:240px;">
+                  <option value="blend_65_35" selected>近10場 npxG 65% + 主客場拆解 35%</option>
+                  <option value="pure_l10">純用近10場 npxG (100%)</option>
+                </select>
+              </div>
+            </div>
+            <div class="grid-2">
+              <div class="card-subtle" style="border-color:var(--cyan-border);">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;">
+                  <strong style="color:var(--cyan);font-size:13px;">🏠 <span id="npxgHomeName">主隊</span> · <span id="npxgHomeSample">近 10 場</span></strong>
+                  <span id="npxgHomePens" class="pill pill-amber mono" style="font-size:10.5px;">--</span>
+                </div>
+                <div class="grid-2" style="gap:10px;">
+                  <div><label class="field-label" for="inHomeNpxgF">主隊近10場 npxGF</label><input id="inHomeNpxgF" type="number" step="0.01" min="0.1" max="5.0" oninput="AppUI.onNpxgManualEdit()" class="input input-center input-cyan mono" /></div>
+                  <div><label class="field-label" for="inHomeNpxgA">主隊近10場 npxGA</label><input id="inHomeNpxgA" type="number" step="0.01" min="0.1" max="5.0" oninput="AppUI.onNpxgManualEdit()" class="input input-center mono" /></div>
+                </div>
+              </div>
+              <div class="card-subtle" style="border-color:var(--rose-border);">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;">
+                  <strong style="color:var(--rose);font-size:13px;">✈️ <span id="npxgAwayName">客隊</span> · <span id="npxgAwaySample">近 10 場</span></strong>
+                  <span id="npxgAwayPens" class="pill pill-amber mono" style="font-size:10.5px;">--</span>
+                </div>
+                <div class="grid-2" style="gap:10px;">
+                  <div><label class="field-label" for="inAwayNpxgF">客隊近10場 npxGF</label><input id="inAwayNpxgF" type="number" step="0.01" min="0.1" max="5.0" oninput="AppUI.onNpxgManualEdit()" class="input input-center input-rose mono" /></div>
+                  <div><label class="field-label" for="inAwayNpxgA">客隊近10場 npxGA</label><input id="inAwayNpxgA" type="number" step="0.01" min="0.1" max="5.0" oninput="AppUI.onNpxgManualEdit()" class="input input-center mono" /></div>
+                </div>
+              </div>
+            </div>
+            <div id="npxgSourceNote" style="font-size:11.5px;color:var(--text-muted);display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;"></div>
+          </div>
+
+          <!-- Studio Tab 3: Peer-Tier & H2H Decay -->
+          <div id="studioPanePeer" class="card hidden" style="display:flex;flex-direction:column;gap:14px;">
+            <div class="card-header" style="margin-bottom:0;">
+              <div><h3 class="card-title">⚔️ 同級排名對手（正選前提）高權重 ＆ 往績時間遞減</h3><p class="card-subtitle">強隊破陣穿盤力 vs 弱隊死守／反抗取態</p></div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                <span id="peerTierStatusBadge" class="pill pill-violet">✅ 同級正選高權重 (35%)</span>
+                <span id="h2hDecaySummaryBadge" class="pill pill-amber mono">⏳ 往績衰減</span>
+              </div>
+            </div>
+            <div class="grid-4">
+              <div class="card-subtle">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                  <label class="field-label" style="margin:0;color:var(--violet);" for="inPeerTierWeight">🎯 同級對手權重</label>
+                  <span id="peerTierWeightLabel" class="mono" style="font-weight:800;color:var(--amber);">35%</span>
+                </div>
+                <input id="inPeerTierWeight" type="range" min="0" max="60" step="5" value="35" oninput="AppUI.onPeerTacticalChange()" class="range-slider" />
+                <label class="check-row" style="margin-top:10px;font-size:11.5px;color:#a7f3d0;"><input id="ctxPeerNormalLineup" type="checkbox" checked onchange="AppUI.onPeerTacticalChange()" /><span>前提：雙方正選陣容場次已核實</span></label>
+              </div>
+              <div class="card-subtle">
+                <label class="field-label" style="color:var(--cyan);" for="ctxFavBusBreak">🔨 強隊破類似排陣穿盤力</label>
+                <select id="ctxFavBusBreak" onchange="AppUI.onPeerTacticalChange()" class="select">
+                  <option value="strong">🔥 強破大巴／穿盤力強</option>
+                  <option value="medium" selected>⚖️ 中規中矩／視臨場發揮</option>
+                  <option value="weak">🧱 破密集乏力／易悶和或小勝</option>
+                </select>
+              </div>
+              <div class="card-subtle">
+                <label class="field-label" style="color:var(--rose);" for="ctxDogTacticalStance">🛡️ 弱隊對同級強敵作戰取態</label>
+                <select id="ctxDogTacticalStance" onchange="AppUI.onPeerTacticalChange()" class="select">
+                  <option value="park_bus">🛡️ 死守鐵桶陣（壓細波）</option>
+                  <option value="counter_threat" selected>⚡ 縮後反擊具反抗力</option>
+                  <option value="open_fight">⚔️ 對攻硬拚（易爆大波）</option>
+                </select>
+              </div>
+              <div class="card-subtle">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                  <label class="field-label" style="margin:0;color:var(--amber);" for="inH2hMaxWeight">⏳ 往績總權重上限</label>
+                  <span id="h2hMaxWeightLabel" class="mono" style="font-weight:800;color:var(--amber);">10%</span>
+                </div>
+                <input id="inH2hMaxWeight" type="range" min="0" max="25" step="1" value="10" oninput="AppUI.onPeerTacticalChange()" class="range-slider" />
+                <div style="font-size:10.5px;color:var(--text-dim);margin-top:8px;">半年內 100% → 1年 75% → 2年 45% → 3年+ 8%</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Studio Tab 4: Euro-Asia Engine -->
+          <div id="studioPaneEuroasia" class="card hidden" style="display:flex;flex-direction:column;gap:14px;">
+            <div class="card-header" style="margin-bottom:0;">
+              <div><h3 class="card-title">🧭 v3.8 盤口解盤與歐亞折算引擎</h3><p class="card-subtitle">五大原則 · 四大要素 · 信橫不信縱</p></div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                <span id="oddsEngineStatusBadge" class="pill pill-fuchsia">自動解盤中</span>
+                <span id="euroAsiaQuickPill" class="pill pill-cyan mono">--</span>
+              </div>
+            </div>
+            <div class="grid-4">
+              <div class="card-subtle">
+                <div style="font-size:11.5px;font-weight:800;color:var(--fuchsia);margin-bottom:8px;">🔥 1. 實力隊 vs 熱點隊</div>
+                <div class="grid-2" style="gap:8px;">
+                  <div><label class="field-label" for="ctxStrengthTeam">實力方</label><select id="ctxStrengthTeam" onchange="AppUI.onOddsAnalysisChange()" class="select"><option value="home">主隊</option><option value="away">客隊</option><option value="even" selected>相近</option></select></div>
+                  <div><label class="field-label" for="ctxHotTeam">熱點方</label><select id="ctxHotTeam" onchange="AppUI.onOddsAnalysisChange()" class="select"><option value="home">主隊熱</option><option value="away">客隊熱</option><option value="none" selected>均衡</option></select></div>
+                </div>
+                <div id="fourElementMiniHint" style="font-size:11px;color:#fde68a;margin-top:8px;line-height:1.4;">--</div>
+              </div>
+              <div class="card-subtle">
+                <label class="field-label" style="color:var(--amber);" for="ctxLinePattern">📊 2. 動態盤口型態</label>
+                <select id="ctxLinePattern" onchange="AppUI.onOddsAnalysisChange()" class="select">
+                  <option value="static" selected>📌 靜態盤口／無跨盤變動</option>
+                  <option value="similar_dog">🔄 相似盤口變下盤</option>
+                  <option value="similar_fav">🔄 相似盤口變上盤</option>
+                  <option value="jump_both_up">⚡ 跳躍升盤同變</option>
+                  <option value="jump_both_down">⚡ 跳躍降盤同變</option>
+                </select>
+              </div>
+              <div class="card-subtle">
+                <label class="field-label" style="color:var(--cyan);" for="ctxHeatOutcome">📉 3. 縱向比較 (初→終造熱)</label>
+                <select id="ctxHeatOutcome" onchange="AppUI.onOddsAnalysisChange()" class="select">
+                  <option value="auto" selected>🤖 自動推算</option>
+                  <option value="heat_success">🔥 造熱成功 (睇對面)</option>
+                  <option value="heat_fail">🛡️ 阻盤 (撐熱方)</option>
+                  <option value="mid_water_danger">⚠️ 中水僵局 (極危)</option>
+                  <option value="neutral">⚖️ 走勢平穩</option>
+                </select>
+              </div>
+              <div class="card-subtle">
+                <label class="field-label" style="color:var(--emerald);" for="ctxEuroAsiaCompare">⚖️ 4. 橫向比較 (優先裁決)</label>
+                <select id="ctxEuroAsiaCompare" onchange="AppUI.onOddsAnalysisChange()" class="select">
+                  <option value="auto" selected>🤖 自動 88%+ 歐平折算</option>
+                  <option value="lower_payout_home">✅ 主隊降賠付 (撐主)</option>
+                  <option value="lower_payout_away">✅ 客隊降賠付 (撐客)</option>
+                  <option value="overheat_home">🚨 主隊大熱必死 (撐客)</option>
+                  <option value="overheat_away">🚨 客隊大熱必死 (撐主)</option>
+                  <option value="aligned">⚖️ 歐亞基本吻合</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- Studio Tab 5: Microstructure & VORP -->
+          <div id="studioPaneContext" class="card hidden" style="display:flex;flex-direction:column;gap:16px;">
+            <div class="card-header" style="margin-bottom:0;">
+              <div><h3 class="card-title">🛡️ 臨場微結構開關 ＆ 傷停替補 VORP</h3><p class="card-subtitle">門將 4 態、留力、體能債、天氣及手動新增傷停</p></div>
+              <span id="ctxAutoStatus" class="pill pill-cyan">自動偵測中</span>
+            </div>
+            <div class="grid-4">
+              <div class="card-subtle" style="display:flex;flex-direction:column;gap:8px;">
+                <strong style="font-size:11.5px;color:var(--violet);">🧤 1. 門將 4 態分級</strong>
+                <div><label class="field-label" for="ctxHomeGk">主隊門將</label><select id="ctxHomeGk" onchange="AppUI.onContextChange()" class="select"><option value="normal">正常正選</option><option value="backup_proven">🟢 經驗強副選 (平替)</option><option value="backup_weak">⚠️ 弱副選龍門</option><option value="super">🛡️ 超神救險龍</option></select></div>
+                <div><label class="field-label" for="ctxAwayGk">客隊門將</label><select id="ctxAwayGk" onchange="AppUI.onContextChange()" class="select"><option value="normal">正常正選</option><option value="backup_proven">🟢 經驗強副選 (平替)</option><option value="backup_weak">⚠️ 弱副選龍門</option><option value="super">🛡️ 超神救險龍</option></select></div>
+              </div>
+              <div class="card-subtle" style="display:flex;flex-direction:column;gap:8px;">
+                <strong style="font-size:11.5px;color:var(--amber);">🗓️ 2. 留力 ＆ 體能債</strong>
+                <label class="check-row"><input id="ctxHomeLookahead" type="checkbox" onchange="AppUI.onContextChange()" /><span>主隊 3–5 日內大戰留力</span></label>
+                <label class="check-row"><input id="ctxAwayLookahead" type="checkbox" onchange="AppUI.onContextChange()" /><span>客隊 3–5 日內大戰留力</span></label>
+                <label class="check-row"><input id="ctxHomeHeavyLegs" type="checkbox" onchange="AppUI.onContextChange()" /><span>主隊剛踢 120 分鐘／惡戰</span></label>
+                <label class="check-row"><input id="ctxAwayHeavyLegs" type="checkbox" onchange="AppUI.onContextChange()" /><span>客隊剛踢 120 分鐘／惡戰</span></label>
+              </div>
+              <div class="card-subtle" style="display:flex;flex-direction:column;gap:8px;">
+                <strong style="font-size:11.5px;color:var(--cyan);">❄️ 3. 天氣 ＆ 異地</strong>
+                <div><label class="field-label" for="ctxWeather">氣候條件</label><select id="ctxWeather" onchange="AppUI.onContextChange()" class="select"><option value="normal">☀️ 正常</option><option value="cold_snow">❄️ 嚴寒／落雪</option><option value="heavy_rain">🌧️ 大雨／溫差</option></select></div>
+                <label class="check-row" style="margin-top:6px;"><input id="ctxRelocatedHome" type="checkbox" onchange="AppUI.onContextChange()" /><span>🏟️ 移師非慣常主場</span></label>
+              </div>
+              <div class="card-subtle" style="display:flex;flex-direction:column;gap:8px;">
+                <strong style="font-size:11.5px;color:var(--rose);">🧩 4. 結構真空 ＆ 紅牌</strong>
+                <label class="check-row"><input id="ctxHomeZeroDm" type="checkbox" onchange="AppUI.onContextChange()" /><span>主隊零防中／雙中堅真空</span></label>
+                <label class="check-row"><input id="ctxAwayZeroDm" type="checkbox" onchange="AppUI.onContextChange()" /><span>客隊零防中／雙中堅真空</span></label>
+                <label class="check-row"><input id="ctxHighCardRisk" type="checkbox" onchange="AppUI.onContextChange()" /><span>🟥 嚴哨球證／高紅牌</span></label>
+              </div>
+            </div>
+
+            <div class="card-subtle" style="border-color:var(--emerald-border);">
+              <strong style="font-size:12.5px;color:var(--emerald);display:block;margin-bottom:10px;">🔄 傷停／後備替補 VORP 即時控台</strong>
+              <div id="studioAbsentList" style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;"></div>
+              <details class="custom-details">
+                <summary>➕ 臨場手動新增傷停／後備球員</summary>
+                <div class="grid-4" style="margin-top:10px;gap:8px;">
+                  <div><label class="field-label" for="newAbsSide">球隊</label><select id="newAbsSide" class="select"><option value="home">主隊</option><option value="away">客隊</option></select></div>
+                  <div><label class="field-label" for="newAbsName">球員名稱</label><input id="newAbsName" type="text" placeholder="例：沙拿 (翼鋒)" class="input" /></div>
+                  <div><label class="field-label" for="newAbsRole">狀態</label><select id="newAbsRole" class="select"><option value="out">🚫 真缺陣</option><option value="bench">🪑 先列後備</option><option value="gk">🧤 門將換人</option></select></div>
+                  <div><label class="field-label" for="newAbsGrade">替補實力</label><select id="newAbsGrade" class="select"><option value="equal">🟢 平替</option><option value="moderate" selected>🟡 微降</option><option value="cliff">🔴 斷崖</option></select></div>
+                </div>
+                <div class="grid-4" style="margin-top:8px;gap:8px;align-items:end;">
+                  <div><label class="field-label" for="newAbsRep">頂上替補</label><input id="newAbsRep" type="text" placeholder="替補名稱" class="input" /></div>
+                  <div><label class="field-label" for="newAbsAtk">進攻影響</label><input id="newAbsAtk" type="number" step="0.01" value="-0.08" class="input mono" /></div>
+                  <div><label class="field-label" for="newAbsDef">失球增幅</label><input id="newAbsDef" type="number" step="0.01" value="0.00" class="input mono" /></div>
+                  <button type="button" class="btn btn-primary" onclick="AppUI.addCustomAbsent()">➕ 加入並重算</button>
+                </div>
+              </details>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==============================================================
+             VIEW 3: 📊 深度數據分析室 (Deep Analytics Lab)
+             ============================================================== -->
+        <section id="viewAnalytics" class="view-section hidden" style="display:flex;flex-direction:column;gap:16px;">
+          <div class="seg-tabs">
+            <button id="deepBtn1" type="button" class="seg-btn active" onclick="AppUI.switchAnalyticsTab(1)">📊 1. 盤口 EV 精算總表</button>
+            <button id="deepBtn2" type="button" class="seg-btn" onclick="AppUI.switchAnalyticsTab(2)">🏟️ 2. 主客場拆解 ＆ 半場節奏</button>
+            <button id="deepBtn3" type="button" class="seg-btn" onclick="AppUI.switchAnalyticsTab(3)">🎯 3. 同級正選取態 ＆ npxG 終結</button>
+            <button id="deepBtn4" type="button" class="seg-btn" onclick="AppUI.switchAnalyticsTab(4)">📈 4. 歐亞折算與多莊走勢</button>
+            <button id="deepBtn5" type="button" class="seg-btn" onclick="AppUI.switchAnalyticsTab(5)">🔄 5. VORP・往績衰減・近況 5+5</button>
+          </div>
+
+          <div id="deepPane1" class="card" style="display:flex;flex-direction:column;gap:18px;">
+            <div>
+              <h4 class="card-title" style="color:var(--cyan);margin-bottom:10px;">📊 全場實戰選項精算表</h4>
+              <div class="data-table-wrap">
+                <table class="data-table">
+                  <thead><tr><th>選項</th><th class="text-right">有效勝率</th><th class="text-right">公平賠</th><th class="text-right">馬會賠</th><th class="text-right">EV%</th><th class="text-right">建議注碼</th></tr></thead>
+                  <tbody id="fullTimeOddsBody"></tbody>
+                </table>
+              </div>
+            </div>
+            <div>
+              <h4 class="card-title" style="color:var(--violet);margin-bottom:10px;">⏱️ 上半場實戰選項精算表</h4>
+              <div class="data-table-wrap">
+                <table class="data-table">
+                  <thead><tr><th>上半場選項</th><th class="text-right">有效勝率</th><th class="text-right">公平賠</th><th class="text-right">馬會賠</th><th class="text-right">EV%</th></tr></thead>
+                  <tbody id="halfTimeOddsBody"></tbody>
+                </table>
+              </div>
+            </div>
+            <div id="analyticsExtraStats" class="grid-4"></div>
+          </div>
+
+          <div id="deepPane2" class="hidden" style="display:flex;flex-direction:column;gap:14px;"><div id="pane2Content"></div></div>
+          <div id="deepPane3" class="hidden" style="display:flex;flex-direction:column;gap:14px;"><div id="pane3Content"></div></div>
+          <div id="deepPane4" class="hidden" style="display:flex;flex-direction:column;gap:14px;"><div id="pane4Content"></div></div>
+          <div id="deepPane5" class="hidden" style="display:flex;flex-direction:column;gap:14px;"><div id="pane5Content"></div></div>
+        </section>
+
+        <!-- ==============================================================
+             VIEW 4: 📥 賽事管理 ＆ AI 情報 (Match Setup & Manual JSON Backup)
+             ============================================================== -->
+        <section id="viewSetup" class="view-section hidden" style="display:flex;flex-direction:column;gap:16px;">
+          <div class="seg-tabs">
+            <button id="setupTabBtnPrompt" type="button" class="seg-btn active" onclick="AppUI.switchSetupTab('prompt')">📝 1. 馬會賠率 ＆ Gemini 指令</button>
+            <button id="setupTabBtnPaste" type="button" class="seg-btn" onclick="AppUI.switchSetupTab('paste')">📥 2. 貼上 / 匯出 JSON</button>
+            <button id="setupTabBtnQuick" type="button" class="seg-btn" onclick="AppUI.switchSetupTab('quick')">⚡ 3. 快速手動建立賽事</button>
+            <button id="setupTabBtnHistory" type="button" class="seg-btn" onclick="AppUI.switchSetupTab('history')">🗂️ 4. 本機歷史 (<span id="historyCount">0</span>)</button>
+          </div>
+
+          <!-- Setup Tab 1: Prompt Generator -->
+          <div id="setupPanePrompt" class="card" style="display:flex;flex-direction:column;gap:14px;">
+            <div class="card-header" style="margin-bottom:0;">
+              <div><h3 class="card-title">📝 手動備援：先填馬會賠率 ＆ 產生 Gemini 16 大鐵律指令</h3><p class="card-subtitle">未開 API Key 時一樣可以複製指令問 Gemini 再貼 JSON 入去並存入雲端／本機</p></div>
+            </div>
+            <div class="grid-3">
+              <div><label class="field-label" style="color:var(--cyan);" for="promptHome">主隊名稱</label><input id="promptHome" type="text" placeholder="例：利物浦" oninput="AppUI.updatePromptPreview()" class="input" /></div>
+              <div><label class="field-label" style="color:var(--rose);" for="promptAway">客隊名稱</label><input id="promptAway" type="text" placeholder="例：皇家馬德里" oninput="AppUI.updatePromptPreview()" class="input" /></div>
+              <div><label class="field-label" style="color:var(--amber);" for="promptDate">比賽日期</label><input id="promptDate" type="date" oninput="AppUI.updatePromptPreview()" class="input mono" /></div>
+            </div>
+            <div class="grid-2">
+              <div class="card-subtle" style="border-color:var(--cyan-border);">
+                <div style="display:flex;justify-content:space-between;margin-bottom:8px;"><strong style="font-size:12px;color:var(--cyan);">🎯 馬會全場讓球</strong><span id="promptAhLinePreview" class="mono" style="font-size:11px;color:var(--amber);font-weight:700;"></span></div>
+                <div class="grid-3" style="gap:8px;">
+                  <div><label class="field-label" for="promptHkjcAhLine">主隊盤口</label><input id="promptHkjcAhLine" type="text" placeholder="-0.25" oninput="AppUI.updatePromptPreview()" class="input input-center input-amber mono" /></div>
+                  <div><label class="field-label" for="promptHkjcAhHome">主隊水</label><input id="promptHkjcAhHome" type="number" step="0.01" placeholder="1.88" oninput="AppUI.updatePromptPreview()" class="input input-center mono" /></div>
+                  <div><label class="field-label" for="promptHkjcAhAway">客隊水</label><input id="promptHkjcAhAway" type="number" step="0.01" placeholder="1.94" oninput="AppUI.updatePromptPreview()" class="input input-center mono" /></div>
+                </div>
+              </div>
+              <div class="card-subtle" style="border-color:var(--emerald-border);">
+                <div style="display:flex;justify-content:space-between;margin-bottom:8px;"><strong style="font-size:12px;color:var(--emerald);">⚽ 馬會全場大細</strong><span id="promptOuLinePreview" class="mono" style="font-size:11px;color:var(--emerald);font-weight:700;"></span></div>
+                <div class="grid-3" style="gap:8px;">
+                  <div><label class="field-label" for="promptHkjcOuLine">全場球線</label><input id="promptHkjcOuLine" type="text" placeholder="2.5" oninput="AppUI.updatePromptPreview()" class="input input-center input-emerald mono" /></div>
+                  <div><label class="field-label" for="promptHkjcOuOver">大球水</label><input id="promptHkjcOuOver" type="number" step="0.01" placeholder="1.85" oninput="AppUI.updatePromptPreview()" class="input input-center mono" /></div>
+                  <div><label class="field-label" for="promptHkjcOuUnder">細球水</label><input id="promptHkjcOuUnder" type="number" step="0.01" placeholder="1.95" oninput="AppUI.updatePromptPreview()" class="input input-center mono" /></div>
+                </div>
+              </div>
+            </div>
+
+            <details class="custom-details">
+              <summary>➕ 選填：馬會主客和 (1X2) 與上半場盤口</summary>
+              <div style="display:flex;flex-direction:column;gap:10px;margin-top:12px;">
+                <div class="grid-3" style="gap:8px;">
+                  <div><label class="field-label" for="promptHkjc1x2H">主勝</label><input id="promptHkjc1x2H" type="number" step="0.01" oninput="AppUI.updatePromptPreview()" class="input input-center mono" /></div>
+                  <div><label class="field-label" for="promptHkjc1x2D">和波</label><input id="promptHkjc1x2D" type="number" step="0.01" oninput="AppUI.updatePromptPreview()" class="input input-center mono" /></div>
+                  <div><label class="field-label" for="promptHkjc1x2A">客勝</label><input id="promptHkjc1x2A" type="number" step="0.01" oninput="AppUI.updatePromptPreview()" class="input input-center mono" /></div>
+                </div>
+                <div class="grid-3" style="gap:8px;">
+                  <div><label class="field-label" for="promptHkjcHtAhLine">半場主讓</label><input id="promptHkjcHtAhLine" type="text" oninput="AppUI.updatePromptPreview()" class="input input-center input-violet mono" /></div>
+                  <div><label class="field-label" for="promptHkjcHtAhHome">半主水</label><input id="promptHkjcHtAhHome" type="number" step="0.01" oninput="AppUI.updatePromptPreview()" class="input input-center mono" /></div>
+                  <div><label class="field-label" for="promptHkjcHtAhAway">半客水</label><input id="promptHkjcHtAhAway" type="number" step="0.01" oninput="AppUI.updatePromptPreview()" class="input input-center mono" /></div>
+                </div>
+                <div class="grid-3" style="gap:8px;">
+                  <div><label class="field-label" for="promptHkjcHtOuLine">半場球線</label><input id="promptHkjcHtOuLine" type="text" oninput="AppUI.updatePromptPreview()" class="input input-center input-cyan mono" /></div>
+                  <div><label class="field-label" for="promptHkjcHtOuOver">半大水</label><input id="promptHkjcHtOuOver" type="number" step="0.01" oninput="AppUI.updatePromptPreview()" class="input input-center mono" /></div>
+                  <div><label class="field-label" for="promptHkjcHtOuUnder">半細水</label><input id="promptHkjcHtOuUnder" type="number" step="0.01" oninput="AppUI.updatePromptPreview()" class="input input-center mono" /></div>
+                </div>
+              </div>
+            </details>
+
+            <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+              <button type="button" class="btn btn-primary btn-lg" onclick="AppUI.copy16RulePrompt()">📋 一鍵複製「v3.8 16 大鐵律」指令</button>
+              <button type="button" class="btn btn-indigo" onclick="AppUI.syncPrefilledToDashboard()">🔄 同步馬會賠率落儀表板</button>
+              <button type="button" class="btn btn-ghost" onclick="AppUI.clearPrefilledHkjc()">🧹 清空</button>
+            </div>
+            <label class="check-row" style="color:#a7f3d0;"><input id="lockPrefilledHkjc" type="checkbox" checked /><span>貼上 JSON 時自動保留我預填嘅馬會賠率</span></label>
+            <div id="promptPreviewHint" class="card-subtle mono" style="font-size:11.5px;color:var(--text-secondary);">📡 即時預覽：尚未輸入馬會賠率</div>
+          </div>
+
+          <!-- Setup Tab 2: Paste / Export JSON -->
+          <div id="setupPanePaste" class="card hidden" style="display:flex;flex-direction:column;gap:12px;">
+            <div class="card-header" style="margin-bottom:0;">
+              <div><h3 class="card-title">📥 貼上 AI Fact-Check JSON（兼容 v3.4 – v3.8 · 自動存庫）</h3><p id="pasteBindHint" class="card-subtitle">貼上純 JSON 即刻載入預測儀表板並同步至雲端／本機快取</p></div>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="AppUI.exportCurrentMatchJson()">💾 複製目前賽事 JSON</button>
+            </div>
+            <textarea id="jsonInput" class="textarea" rows="8" placeholder='貼上完整 JSON，例如 {"league": "...", "homeTeam": "...", "awayTeam": "...", ...}'></textarea>
+            <div style="display:flex;flex-wrap:wrap;gap:10px;">
+              <button type="button" class="btn btn-primary btn-lg" onclick="AppUI.parseAndLoadJson()">⚡ 解析、存庫並進入賽果預測</button>
+              <button type="button" class="btn btn-secondary" onclick="AppUI.loadDemo('lecce_sassuolo')">🇮🇹 示範：萊切 vs 薩斯索羅</button>
+              <button type="button" class="btn btn-secondary" onclick="AppUI.loadDemo('monterrey')">🧤 示範：蒙特雷 vs 阿美利加</button>
+              <button type="button" class="btn btn-ghost" onclick="document.getElementById('jsonInput').value=''">清空</button>
+            </div>
+          </div>
+
+          <!-- Setup Tab 3: Quick Manual Match Builder -->
+          <div id="setupPaneQuick" class="card hidden" style="display:flex;flex-direction:column;gap:14px;">
+            <div class="card-header" style="margin-bottom:0;">
+              <div><h3 class="card-title">⚡ 快速手動建立賽事預測（30 秒即時出波膽）</h3><p class="card-subtitle">直接輸入兩隊名稱、近 10 場非十二碼 npxG 與賠率</p></div>
+            </div>
+            <div class="grid-4">
+              <div><label class="field-label" style="color:var(--cyan);" for="qHomeTeam">主隊名稱 *</label><input id="qHomeTeam" type="text" placeholder="例：阿仙奴" class="input" /></div>
+              <div><label class="field-label" style="color:var(--rose);" for="qAwayTeam">客隊名稱 *</label><input id="qAwayTeam" type="text" placeholder="例：曼城" class="input" /></div>
+              <div><label class="field-label" for="qLeague">聯賽 / 盃賽</label><input id="qLeague" type="text" placeholder="例：英超第 16 輪" class="input" /></div>
+              <div><label class="field-label" for="qDate">比賽日期</label><input id="qDate" type="date" class="input mono" /></div>
+            </div>
+            <div class="grid-2">
+              <div class="card-subtle" style="border-color:var(--cyan-border);">
+                <strong style="font-size:12px;color:var(--cyan);display:block;margin-bottom:8px;">🏠 主隊近 10 場 npxG</strong>
+                <div class="grid-3" style="gap:8px;">
+                  <div><label class="field-label" for="qHomeNpxgF">主 npxGF</label><input id="qHomeNpxgF" type="number" step="0.05" value="1.65" class="input input-center input-cyan mono" /></div>
+                  <div><label class="field-label" for="qHomeNpxgA">主 npxGA</label><input id="qHomeNpxgA" type="number" step="0.05" value="1.05" class="input input-center mono" /></div>
+                  <div><label class="field-label" for="qHomeRank">排名備註</label><input id="qHomeRank" type="text" placeholder="第 2 位" class="input" /></div>
+                </div>
+              </div>
+              <div class="card-subtle" style="border-color:var(--rose-border);">
+                <strong style="font-size:12px;color:var(--rose);display:block;margin-bottom:8px;">✈️ 客隊近 10 場 npxG</strong>
+                <div class="grid-3" style="gap:8px;">
+                  <div><label class="field-label" for="qAwayNpxgF">客 npxGF</label><input id="qAwayNpxgF" type="number" step="0.05" value="1.45" class="input input-center input-rose mono" /></div>
+                  <div><label class="field-label" for="qAwayNpxgA">客 npxGA</label><input id="qAwayNpxgA" type="number" step="0.05" value="1.25" class="input input-center mono" /></div>
+                  <div><label class="field-label" for="qAwayRank">排名備註</label><input id="qAwayRank" type="text" placeholder="第 4 位" class="input" /></div>
+                </div>
+              </div>
+            </div>
+            <div class="grid-3">
+              <div class="card-subtle"><strong style="font-size:11.5px;color:var(--amber);display:block;margin-bottom:8px;">🎯 讓球盤口</strong><div class="grid-3" style="gap:6px;"><input id="qAhLine" type="text" value="-0.5" class="input input-center input-amber mono" /><input id="qAhHome" type="number" step="0.01" placeholder="主水" class="input input-center mono" /><input id="qAhAway" type="number" step="0.01" placeholder="客水" class="input input-center mono" /></div></div>
+              <div class="card-subtle"><strong style="font-size:11.5px;color:var(--emerald);display:block;margin-bottom:8px;">⚽ 大小球</strong><div class="grid-3" style="gap:6px;"><input id="qOuLine" type="text" value="2.5" class="input input-center input-emerald mono" /><input id="qOuOver" type="number" step="0.01" placeholder="大水" class="input input-center mono" /><input id="qOuUnder" type="number" step="0.01" placeholder="細水" class="input input-center mono" /></div></div>
+              <div class="card-subtle"><strong style="font-size:11.5px;color:var(--violet);display:block;margin-bottom:8px;">⚖️ 歐賠 1X2</strong><div class="grid-3" style="gap:6px;"><input id="q1x2H" type="number" step="0.01" placeholder="主勝" class="input input-center mono" /><input id="q1x2D" type="number" step="0.01" placeholder="和波" class="input input-center mono" /><input id="q1x2A" type="number" step="0.01" placeholder="客勝" class="input input-center mono" /></div></div>
+            </div>
+            <div><button type="button" class="btn btn-primary btn-lg" onclick="AppUI.createQuickMatch()">🚀 立即建立並預測最終賽果</button></div>
+          </div>
+
+          <!-- Setup Tab 4: History -->
+          <div id="setupPaneHistory" class="card hidden" style="display:flex;flex-direction:column;gap:12px;">
+            <div class="card-header" style="margin-bottom:0;">
+              <div><h3 class="card-title">🗂️ 本機歷史分析紀錄</h3><p class="card-subtitle">自動向下兼容 v3.4 – v4.0 儲存嘅賽事紀錄</p></div>
+            </div>
+            <div id="historyList" class="grid-2"></div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <script src="js/demos.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/prompts.js"></script>
+  <script src="js/api-client.js"></script>
+  <script src="js/ui.js"></script>
+</body>
+</html>

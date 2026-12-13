@@ -1,0 +1,316 @@
+/* ==========================================================================
+   MatchPulse AI v4.1 — Cloud API Client & Seamless Offline/Demo Fallback
+   Manages private ACCESS_PIN (persisted per device in localStorage),
+   daily fixtures, on-demand Gemini AI analysis, and HKJC odds persistence.
+   ========================================================================== */
+(function (global) {
+  "use strict";
+
+  var PIN_STORAGE_KEY = "matchpulse_private_access_pin";
+  var LOCAL_CACHE_KEY = "matchpulse_local_fixture_analyses_v1";
+
+  var clientState = {
+    mode: "local",          // 'cloud' | 'local'
+    pinRequired: false,
+    authenticated: true,
+    configured: { supabase: false, gemini: false, footballData: false, oddsApi: false }
+  };
+
+  function getStoredPin() {
+    try { return localStorage.getItem(PIN_STORAGE_KEY) || ""; } catch (e) { return ""; }
+  }
+
+  function setStoredPin(pin) {
+    try {
+      if (pin) localStorage.setItem(PIN_STORAGE_KEY, String(pin).trim());
+      else localStorage.removeItem(PIN_STORAGE_KEY);
+    } catch (e) {}
+  }
+
+  function getLocalAnalysisMap() {
+    try { return JSON.parse(localStorage.getItem(LOCAL_CACHE_KEY) || "{}"); } catch (e) { return {}; }
+  }
+
+  function saveLocalAnalysisMap(map) {
+    try { localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify(map)); } catch (e) {}
+  }
+
+  function getTodayHktStr() {
+    var d = new Date(Date.now() + 8 * 3600 * 1000);
+    return d.toISOString().slice(0, 10);
+  }
+
+  function shiftDateStr(dateStr, deltaDays) {
+    var parts = dateStr.split("-").map(Number);
+    var dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2] + deltaDays));
+    return dt.toISOString().slice(0, 10);
+  }
+
+  function apiFetch(path, opts) {
+    var o = opts || {};
+    var headers = Object.assign({ "Content-Type": "application/json" }, o.headers || {});
+    var pin = getStoredPin();
+    if (pin) headers["x-access-pin"] = pin;
+
+    return fetch(path, {
+      method: o.method || "GET",
+      headers: headers,
+      body: o.body != null ? JSON.stringify(o.body) : undefined
+    }).then(function (res) {
+      return res.json().catch(function () { return { ok: false, error: "INVALID_JSON" }; }).then(function (data) {
+        if (res.status === 401) {
+          clientState.pinRequired = true;
+          clientState.authenticated = false;
+          var err401 = new Error((data && data.message) || "需要輸入私人存取密碼");
+          err401.code = "UNAUTHORIZED";
+          throw err401;
+        }
+        if (!res.ok || (data && data.ok === false)) {
+          var err = new Error((data && data.message) || ("HTTP " + res.status));
+          err.code = (data && data.error) || ("HTTP_" + res.status);
+          throw err;
+        }
+        return data;
+      });
+    });
+  }
+
+  function init() {
+    // If opened directly from disk (file:///), immediately run in seamless Local Demo Mode
+    if (window.location.protocol === "file:") {
+      clientState.mode = "local";
+      clientState.pinRequired = false;
+      clientState.authenticated = true;
+      return Promise.resolve(Object.assign({}, clientState));
+    }
+
+    var pin = getStoredPin();
+    var headers = pin ? { "x-access-pin": pin } : {};
+    return fetch("/api/auth-check", { headers: headers })
+      .then(function (res) {
+        if (!res.ok) throw new Error("NO_BACKEND");
+        return res.json();
+      })
+      .then(function (data) {
+        clientState.configured = data.configured || {};
+        clientState.pinRequired = Boolean(data.pinRequired);
+        clientState.authenticated = Boolean(data.authenticated);
+        clientState.mode = data.cloudReady ? "cloud" : "local";
+        return Object.assign({}, clientState);
+      })
+      .catch(function () {
+        clientState.mode = "local";
+        clientState.pinRequired = false;
+        clientState.authenticated = true;
+        return Object.assign({}, clientState);
+      });
+  }
+
+  function verifyPin(pin) {
+    var cleaned = String(pin || "").trim();
+    if (!cleaned) return Promise.resolve({ ok: false, message: "請輸入密碼" });
+    return fetch("/api/auth-check", { headers: { "x-access-pin": cleaned } })
+      .then(function (res) { return res.json(); })
+      .then(function (data) {
+        if (data && data.authenticated) {
+          setStoredPin(cleaned);
+          clientState.authenticated = true;
+          return { ok: true };
+        }
+        return { ok: false, message: "密碼不正確，請重試。" };
+      })
+      .catch(function () {
+        return { ok: false, message: "連線驗證失敗，請稍後再試。" };
+      });
+  }
+
+  function lockDevice() {
+    setStoredPin("");
+    clientState.authenticated = false;
+  }
+
+  function getFixtures(dateStr, leagueCode) {
+    var targetDate = dateStr || getTodayHktStr();
+    var lg = (leagueCode || "ALL").toUpperCase();
+
+    if (clientState.mode === "cloud") {
+      return apiFetch("/api/fixtures?date=" + encodeURIComponent(targetDate) + "&league=" + encodeURIComponent(lg));
+    }
+
+    // Local Demo Mode: build schedule from DEMO_DAILY_SCHEDULE + locally saved analyses
+    var localMap = getLocalAnalysisMap();
+    var all = (global.DEMO_DAILY_SCHEDULE || []).map(function (f) {
+      var loc = localMap[f.id];
+      if (loc) {
+        return Object.assign({}, f, {
+          analyzed: true,
+          analysisSummary: {
+            predictedScore: loc.predictedScore || "",
+            confidenceScore: loc.confidenceScore ?? null,
+            verdictHeadline: loc.verdictHeadline || "",
+            modelUsed: loc.modelUsed || "local-saved",
+            analyzedAt: loc.analyzedAt || "",
+            hasHkjcOdds: Boolean(loc.hkjcOdds)
+          }
+        });
+      }
+      return f;
+    });
+
+    var dateCounts = {};
+    all.forEach(function (f) {
+      dateCounts[f.match_date] = (dateCounts[f.match_date] || 0) + 1;
+    });
+
+    var filtered = all.filter(function (f) {
+      if (f.match_date !== targetDate) return false;
+      if (lg !== "ALL" && f.league_code !== lg) return false;
+      return true;
+    });
+
+    return Promise.resolve({
+      ok: true,
+      mode: "local",
+      date: targetDate,
+      todayHkt: getTodayHktStr(),
+      dateCounts: dateCounts,
+      fixtures: filtered
+    });
+  }
+
+  function syncFixtures() {
+    if (clientState.mode !== "cloud") {
+      return Promise.resolve({
+        ok: true,
+        localDemo: true,
+        message: "目前處於本機示範模式；部署至 Vercel 並設定 Supabase 後即可一鍵同步最新五大聯賽＋歐聯／歐霸賽程。"
+      });
+    }
+    return apiFetch("/api/sync-fixtures", { method: "POST" });
+  }
+
+  function getAnalysis(fixtureId) {
+    if (clientState.mode === "cloud") {
+      return apiFetch("/api/analysis?fixtureId=" + encodeURIComponent(fixtureId));
+    }
+
+    var fixture = (global.DEMO_DAILY_SCHEDULE || []).find(function (f) { return f.id === fixtureId; }) || null;
+    var localMap = getLocalAnalysisMap();
+    if (localMap[fixtureId]) {
+      var loc = localMap[fixtureId];
+      return Promise.resolve({
+        ok: true,
+        analyzed: true,
+        fixture: fixture,
+        analysis: {
+          fixtureId: fixtureId,
+          analysisJson: Object.assign({}, loc.analysisJson, loc.hkjcOdds ? { hkjcOdds: loc.hkjcOdds } : {}),
+          hkjcOdds: loc.hkjcOdds || null,
+          predictedScore: loc.predictedScore || "",
+          confidenceScore: loc.confidenceScore ?? null,
+          verdictHeadline: loc.verdictHeadline || "",
+          modelUsed: loc.modelUsed || "local",
+          analyzedAt: loc.analyzedAt || ""
+        }
+      });
+    }
+
+    if (fixture && fixture.demoAnalysisKey && global.DEMO_MATCHES[fixture.demoAnalysisKey]) {
+      var m = global.DEMO_MATCHES[fixture.demoAnalysisKey];
+      return Promise.resolve({
+        ok: true,
+        analyzed: true,
+        fixture: fixture,
+        analysis: {
+          fixtureId: fixtureId,
+          analysisJson: m,
+          hkjcOdds: m.hkjcOdds || null,
+          predictedScore: fixture.analysisSummary?.predictedScore || "",
+          confidenceScore: fixture.analysisSummary?.confidenceScore ?? null,
+          verdictHeadline: fixture.analysisSummary?.verdictHeadline || "",
+          modelUsed: "demo-prebuilt",
+          analyzedAt: new Date().toISOString()
+        }
+      });
+    }
+
+    return Promise.resolve({
+      ok: true,
+      analyzed: false,
+      fixture: fixture,
+      analysis: null
+    });
+  }
+
+  function triggerAnalyze(fixtureId, forceRefresh, hkjcOdds) {
+    if (clientState.mode !== "cloud") {
+      var err = new Error("目前為本機示範模式，尚未連接 Vercel 後端與 GEMINI_API_KEY。你可以撳「📋 複製 16 大鐵律指令」交俾 Gemini 再貼返 JSON 入去，或依 SETUP_GUIDE 部署上 Vercel 啟用一鍵 AI 分析！");
+      err.code = "LOCAL_DEMO_MODE";
+      return Promise.reject(err);
+    }
+    return apiFetch("/api/analyze", {
+      method: "POST",
+      body: { fixtureId: fixtureId, forceRefresh: Boolean(forceRefresh), hkjcOdds: hkjcOdds || null }
+    });
+  }
+
+  function saveHkjcOdds(fixtureId, hkjcOdds, localFallbackJson, localSummary) {
+    if (clientState.mode === "cloud") {
+      return apiFetch("/api/save-match", {
+        method: "POST",
+        body: { action: "hkjc", fixtureId: fixtureId, hkjcOdds: hkjcOdds }
+      });
+    }
+    var map = getLocalAnalysisMap();
+    var existing = map[fixtureId] || { analysisJson: localFallbackJson };
+    existing.hkjcOdds = hkjcOdds;
+    if (localFallbackJson) existing.analysisJson = Object.assign({}, localFallbackJson, { hkjcOdds: hkjcOdds });
+    if (localSummary) {
+      existing.predictedScore = localSummary.predictedScore;
+      existing.confidenceScore = localSummary.confidenceScore;
+      existing.verdictHeadline = localSummary.verdictHeadline;
+    }
+    existing.analyzedAt = existing.analyzedAt || new Date().toISOString();
+    map[fixtureId] = existing;
+    saveLocalAnalysisMap(map);
+    return Promise.resolve({ ok: true, localSaved: true });
+  }
+
+  function saveManualJson(fixtureId, analysisJson, hkjcOdds, localSummary) {
+    if (clientState.mode === "cloud") {
+      return apiFetch("/api/save-match", {
+        method: "POST",
+        body: { action: "json", fixtureId: fixtureId || null, analysisJson: analysisJson, hkjcOdds: hkjcOdds || null }
+      });
+    }
+    if (fixtureId) {
+      var map = getLocalAnalysisMap();
+      map[fixtureId] = {
+        analysisJson: Object.assign({}, analysisJson, hkjcOdds ? { hkjcOdds: hkjcOdds } : {}),
+        hkjcOdds: hkjcOdds || analysisJson.hkjcOdds || null,
+        predictedScore: localSummary ? localSummary.predictedScore : "",
+        confidenceScore: localSummary ? localSummary.confidenceScore : null,
+        verdictHeadline: localSummary ? localSummary.verdictHeadline : "",
+        modelUsed: "manual-json",
+        analyzedAt: new Date().toISOString()
+      };
+      saveLocalAnalysisMap(map);
+    }
+    return Promise.resolve({ ok: true, localSaved: true, fixtureId: fixtureId || null });
+  }
+
+  global.ApiClient = {
+    getState: function () { return Object.assign({}, clientState); },
+    getTodayHktStr: getTodayHktStr,
+    shiftDateStr: shiftDateStr,
+    init: init,
+    verifyPin: verifyPin,
+    lockDevice: lockDevice,
+    getFixtures: getFixtures,
+    syncFixtures: syncFixtures,
+    getAnalysis: getAnalysis,
+    triggerAnalyze: triggerAnalyze,
+    saveHkjcOdds: saveHkjcOdds,
+    saveManualJson: saveManualJson
+  };
+})(window);
