@@ -725,8 +725,12 @@
 
     var ha = m.homeAdvantageAnalysis || {};
     var openAdj = safeNum(m.tacticalOpennessAdj, 0);
-    var hFat = safeNum(m.home && m.home.schedule && m.home.schedule.fatigueAdj, 0);
-    var aFat = safeNum(m.away && m.away.schedule && m.away.schedule.fatigueAdj, 0);
+    var ctx = params.contextFactors || {};
+    var hFatRaw = safeNum(m.home && m.home.schedule && m.home.schedule.fatigueAdj, 0);
+    var aFatRaw = safeNum(m.away && m.away.schedule && m.away.schedule.fatigueAdj, 0);
+    // Avoid double-penalizing fatigue when Heavy Legs context switch is already active
+    var hFat = (ctx.homeHeavyLegs && hFatRaw < 0) ? 0 : hFatRaw;
+    var aFat = (ctx.awayHeavyLegs && aFatRaw < 0) ? 0 : aFatRaw;
 
     lamH *= (1 + safeNum(ha.homeAtkAdj, 0) + openAdj + hFat);
     lamA *= (1 + safeNum(ha.awayAtkAdj, 0) + openAdj + aFat);
@@ -768,7 +772,6 @@
     // Absent Players & Replacement VORP
     var htBenchMultH = 1.0, htBenchMultA = 1.0;
     var hasActiveWeakGkH = false, hasActiveWeakGkA = false;
-    var ctx = params.contextFactors;
 
     (m.absentPlayers || []).forEach(function (p) {
       if (!p || !p.active) return;
@@ -1026,20 +1029,43 @@
       }
     }
 
-    var winMass = pFW + 0.5 * pHW;
-    var lossMass = pFL + 0.5 * pHL;
+    var cashWinMass = pFW + 0.5 * pHW;
+    var cashLossMass = pFL + 0.5 * pHL;
+    var isAh75 = (type === "ah" && frac === 75);
+    var quarterRuleMode = null;
+    var winMass = cashWinMass;
+    var lossMass = cashLossMass;
+
+    // Practical .75 AH rule:
+    // - Giving .75 (e.g. -0.75): half-win still profits without losing -> count as win
+    // - Receiving .75 (e.g. +0.75): half-loss still loses money -> count as loss
+    if (isAh75 && pHW > 0 && pHL === 0) {
+      quarterRuleMode = "half_win_as_win";
+      winMass = pFW + pHW;
+      lossMass = pFL;
+    } else if (isAh75 && pHL > 0 && pHW === 0) {
+      quarterRuleMode = "half_loss_as_loss";
+      winMass = pFW;
+      lossMass = pFL + pHL;
+    }
+
     var denom = winMass + lossMass;
     var effWinRate = denom > 0 ? (winMass / denom) : 0.5;
     var fairOdds = effWinRate > 0.005 ? (1 / effWinRate) : 99.0;
 
     var odds = (hkjcOdds && hkjcOdds > 1.01) ? Number(hkjcOdds) : null;
     var ev = null;
+    var cashEv = null;
     var kellyStake = 0;
     if (odds !== null) {
       var b = odds - 1;
+      cashEv = cashWinMass * b - cashLossMass;
       ev = winMass * b - lossMass;
       if (ev > 0 && b > 0) {
-        var fullK = ev / b;
+        var payoutScale = quarterRuleMode === "half_win_as_win"
+          ? (cashWinMass / Math.max(0.01, winMass))
+          : 1.0;
+        var fullK = (ev / b) * payoutScale;
         var stakePct = Math.min(0.05, fullK * kFrac);
         kellyStake = bankroll * stakePct;
       }
@@ -1048,7 +1074,8 @@
     return {
       type: type, line: line, side: side,
       pFullWin: pFW, pHalfWin: pHW, pPush: pP, pHalfLoss: pHL, pFullLoss: pFL,
-      effWinRate: effWinRate, fairOdds: fairOdds, odds: odds, ev: ev, kellyStake: kellyStake
+      effWinRate: effWinRate, fairOdds: fairOdds, odds: odds, ev: ev, cashEv: cashEv,
+      quarterRuleMode: quarterRuleMode, kellyStake: kellyStake
     };
   }
 
@@ -1375,6 +1402,16 @@
       if (absAh >= 2.25 && pickFav) {
         ahAudit.cons.push("超深讓盤（" + ahLine + "）需大勝多球先全贏，領先收油風險高。");
         ahAudit.uncertainty += 10; ahAudit.signalScore -= 8;
+      }
+
+      if (bestAH.quarterRuleMode === "half_win_as_win") {
+        ahAudit.pros.push("🛡️ 讓 " + absAh + " 盤不敗收錢緩衝：全贏 " + (bestAH.pFullWin * 100).toFixed(1) + "% ＋ 贏半 " + (bestAH.pHalfWin * 100).toFixed(1) + "% = " + (bestAH.effWinRate * 100).toFixed(1) + "%（贏一半計作贏，毋須輸錢）。");
+      } else if (bestAH.quarterRuleMode === "half_loss_as_loss" && bestAH.pHalfLoss >= 0.18) {
+        var lossGoalMargin = Math.ceil(absAh);
+        var totalLosePct = ((bestAH.pHalfLoss + bestAH.pFullLoss) * 100).toFixed(1);
+        ahAudit.cons.push("⚠️ 受讓 +" + absAh + " 盤輸半高危：模型推算輸 " + lossGoalMargin + " 球（輸半）機率達 " + (bestAH.pHalfLoss * 100).toFixed(1) + "%，連全輸共 " + totalLosePct + "% 須蝕錢（已將輸半全額當輸計入）。");
+        ahAudit.uncertainty += bestAH.pHalfLoss >= 0.24 ? 14 : 9;
+        ahAudit.signalScore -= bestAH.pHalfLoss >= 0.24 ? 12 : 8;
       }
 
       if (bestAH.effWinRate < 0.53 && (bestAH.ev === null || bestAH.ev < 0.02)) {

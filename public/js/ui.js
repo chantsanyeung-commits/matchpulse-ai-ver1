@@ -939,11 +939,17 @@
       var evCol = cand.ev === null ? "var(--text-muted)" : (cand.ev > 0 ? "var(--emerald)" : "var(--rose)");
       var uncCol = audit.uncertainty >= 45 ? "var(--rose)" : (audit.uncertainty >= 25 ? "var(--amber)" : "var(--emerald)");
 
+      var winSubTxt = cand.quarterRuleMode === "half_win_as_win"
+        ? (" (全贏" + (cand.pFullWin * 100).toFixed(0) + "%+贏半" + (cand.pHalfWin * 100).toFixed(0) + "%)")
+        : (cand.quarterRuleMode === "half_loss_as_loss"
+          ? (" (輸半" + (cand.pHalfLoss * 100).toFixed(0) + "%當輸)")
+          : (" (全贏" + (cand.pFullWin * 100).toFixed(0) + "%)"));
+
       return '<div class="' + cls + '">' +
         '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><strong style="font-size:12.5px;color:#fff;">' + title + "</strong>" + badge + "</div>" +
         '<div><div style="font-size:15px;font-weight:900;color:var(--cyan);">' + E.esc(pickDesc) + "</div>" + (extraTag ? '<div style="font-size:10.5px;color:var(--violet);margin-top:2px;">' + E.esc(extraTag) + "</div>" : "") + "</div>" +
         '<div style="display:flex;flex-direction:column;gap:5px;padding-top:8px;border-top:1px solid var(--border-subtle);">' +
-          '<div class="stat-kv"><span class="k">有效勝率</span><span class="v mono">' + (cand.effWinRate * 100).toFixed(1) + "% (全贏" + (cand.pFullWin * 100).toFixed(0) + "%)</span></div>" +
+          '<div class="stat-kv"><span class="k">有效勝率</span><span class="v mono">' + (cand.effWinRate * 100).toFixed(1) + "%" + winSubTxt + "</span></div>" +
           '<div class="stat-kv"><span class="k">公平賠 vs 馬會</span><span class="v mono">' + cand.fairOdds.toFixed(2) + " vs " + (cand.odds ? cand.odds.toFixed(2) : "未填") + "</span></div>" +
           '<div class="stat-kv"><span class="k">EV% ／ 凱利</span><span class="v mono" style="color:' + evCol + ';">' + evStr + (cand.kellyStake > 0 ? (" · $" + Math.round(cand.kellyStake)) : "") + "</span></div>" +
           '<div class="stat-kv"><span class="k">不確定性</span><span class="v mono" style="color:' + uncCol + ';">' + audit.uncertainty + " 分</span></div>" +

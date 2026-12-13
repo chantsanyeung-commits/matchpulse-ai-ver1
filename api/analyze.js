@@ -53,9 +53,9 @@ function buildServerAnalysisPrompt(fixture, hkjcOdds) {
 5. 上半場拆解 home/away.firstHalf {matches, record, goals, gf, ga, over05Pct, over15Pct, cleanSheetPct, styleTag} 及 firstHalfAnalysis {tempoAdj, summary}。
 6. 同級排名對手（雙方正常正選前提）handicapTierAnalysis {favoriteSide:"home"|"away", underdogSide:"home"|"away", normalLineupFilterVerified:true, favoriteVsUnderdogTier:{tierLabel, record, coverPct, busBreakingAbility:"strong"|"medium"|"weak", tacticalApproach, rating, samples, note}, underdogVsFavoriteTier:{tierLabel, record, holdPct, tacticalStance:"park_bus"|"counter_threat"|"open_fight", resistanceLevel, rating, samples, note}, tacticalClashSummary, lean, summary}。
 7. 終結診斷 home/away.finishing {matches, goalsFor, goalsAgainst, totalXgFor, totalXgAgainst, finishingTag, note} 及 finishingAnalysis {summary}。
-8. 歐亞折算與造熱解盤 lineMovement {opening:{homeWin,draw,awayWin,ahLine,ahHome,ahAway,ouLine}, closing:{homeWin,draw,awayWin,ahLine,ahHome,ahAway,ouLine}, bookmakers:[{name,bookType:"big"|"small",returnRate,open1x2,close1x2,openAh,closeAh,openOu,closeOu,lean}], oddsAnalysis:{strengthTeam:"home"|"away"|"even", hotTeam:"home"|"away"|"none", linePattern:"static"|"similar_dog"|"similar_fav"|"jump_both_up"|"jump_both_down", heatOutcome:"auto"|"heat_success"|"heat_fail"|"mid_water_danger"|"neutral", euroAsiaCompare:"auto"|"lower_payout_home"|"lower_payout_away"|"overheat_home"|"overheat_away"|"aligned", devilsAdvocate, counterRefuted:true|false, counterConclusion}, stance, confidence, trapAlert, summary}。
+8. 歐亞折算與造熱解盤 lineMovement {opening:{homeWin,draw,awayWin,ahLine,ahHome,ahAway,ouLine}, closing:{homeWin,draw,awayWin,ahLine,ahHome,ahAway,ouLine}, bookmakers:[{name,bookType:"big"|"small",returnRate,open1x2,close1x2,openAh,closeAh,openOu,closeOu,lean}], oddsAnalysis:{strengthTeam:"home"|"away"|"even", hotTeam:"home"|"away"|"none", linePattern:"static"|"similar_dog"|"similar_fav"|"jump_both_up"|"jump_both_down", heatOutcome:"auto"|"heat_success"|"heat_fail"|"mid_water_danger"|"neutral", euroAsiaCompare:"auto"|"lower_payout_home"|"lower_payout_away"|"overheat_home"|"overheat_away"|"aligned", devilsAdvocate, counterRefuted:true|false, counterConclusion}, stance, confidence, trapAlert, summary}（注意方向：hotTeam＝受熱方；heat_success＝受熱方升盤／降水造熱成功易出非受熱方；heat_fail＝受熱方降盤／升水阻盤反撐受熱方本人，切忌填反）。
 9. 最新傷停與替補 VORP 頂層陣列 absentPlayers [{side:"home"|"away", name, status, roleType:"out"|"bench"|"gk", replacementName, replacementGrade:"equal"|"moderate"|"cliff", replacementStats, reason, atkDelta, defDelta, active:true|false}]（防守削弱 defDelta 填正數；長期舊傷 active 設 false）。
-10. 臨場微結構 contextFactors {homeGk:"normal"|"backup_proven"|"backup_weak"|"super", awayGk, homeLookahead, awayLookahead, homeHeavyLegs, awayHeavyLegs, weather:"normal"|"cold_snow"|"heavy_rain", relocatedHome, homeZeroDm, awayZeroDm, highCardRisk}。
+10. 臨場微結構 contextFactors {homeGk:"normal"|"backup_proven"|"backup_weak"|"super", awayGk, homeLookahead, awayLookahead, homeHeavyLegs, awayHeavyLegs, weather:"normal"|"cold_snow"|"heavy_rain", relocatedHome, homeZeroDm, awayZeroDm, highCardRisk}（防重複扣分：若 homeHeavyLegs 或 awayHeavyLegs 為 true，對應球隊 schedule.fatigueAdj 請填 0）。
 11. 頂層必含：league, homeTeam (用「${fixture.home_team}」), awayTeam (用「${fixture.away_team}」), homeEnglishName, awayEnglishName, matchDate ("${fixture.match_date}"), leagueProfile {tags, description, avgHomeXg, avgAwayXg, rho}, tacticalOpennessAdj, h2h {summary, matches:[{date,comp,home,away,score}]}, news (字串陣列), externalOdds {source, homeWin, draw, awayWin, ahLine, ahHome, ahAway, ouLine, ouOver, ouUnder, htAhLine, htOuLine}, factCheckNotes [{item, status:"verified"|"manual", detail}]。
 
 請確保輸出為 100% 合法 JSON 物件。`;
@@ -173,7 +173,7 @@ export default async function handler(req, res) {
     }
 
     // 2. Call Gemini with Google Search Grounding
-    const model = (process.env.GEMINI_MODEL || "gemini-2.5-flash").trim();
+    const model = (process.env.GEMINI_MODEL || "gemini-3.5-flash-lite").trim();
     const effectiveHkjc = incomingHkjc || existing?.hkjc_odds || null;
     const prompt = buildServerAnalysisPrompt(fixture, effectiveHkjc);
     const rawText = await callGeminiGrounded(geminiKey, model, prompt);

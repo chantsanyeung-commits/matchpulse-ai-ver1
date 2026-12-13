@@ -73,11 +73,21 @@ function evalMarket(matrix, type, line, side, odds) {
       else if (avg < -0.25) pHL += prob;
     }
   }
-  const winMass = pFW + 0.5 * pHW;
-  const lossMass = pFL + 0.5 * pHL;
+  const cashWinMass = pFW + 0.5 * pHW;
+  const cashLossMass = pFL + 0.5 * pHL;
+  const isAh75 = (type === "ah" && frac === 75);
+  let winMass = cashWinMass;
+  let lossMass = cashLossMass;
+  if (isAh75 && pHW > 0 && pHL === 0) {
+    winMass = pFW + pHW;
+    lossMass = pFL;
+  } else if (isAh75 && pHL > 0 && pHW === 0) {
+    winMass = pFW;
+    lossMass = pFL + pHL;
+  }
   const effWinRate = (winMass + lossMass) > 0 ? winMass / (winMass + lossMass) : 0.5;
   const ev = (odds && odds > 1.01) ? (winMass * (odds - 1) - lossMass) : null;
-  return { type, line, side, effWinRate, odds: (odds && odds > 1.01) ? odds : null, ev };
+  return { type, line, side, pFullWin: pFW, pHalfWin: pHW, pHalfLoss: pHL, pFullLoss: pFL, effWinRate, odds: (odds && odds > 1.01) ? odds : null, ev };
 }
 
 export function computeAnalysisSummary(m, hkjcOverride = null) {
@@ -104,8 +114,13 @@ export function computeAnalysisSummary(m, hkjcOverride = null) {
 
   const ha = m.homeAdvantageAnalysis || {};
   const openAdj = safeNum(m.tacticalOpennessAdj, 0);
-  lamH *= (1 + safeNum(ha.homeAtkAdj, 0) + openAdj + safeNum(m.home?.schedule?.fatigueAdj, 0));
-  lamA *= (1 + safeNum(ha.awayAtkAdj, 0) + openAdj + safeNum(m.away?.schedule?.fatigueAdj, 0));
+  const ctx = m.contextFactors || {};
+  const hFatRaw = safeNum(m.home?.schedule?.fatigueAdj, 0);
+  const aFatRaw = safeNum(m.away?.schedule?.fatigueAdj, 0);
+  const hFat = (ctx.homeHeavyLegs && hFatRaw < 0) ? 0 : hFatRaw;
+  const aFat = (ctx.awayHeavyLegs && aFatRaw < 0) ? 0 : aFatRaw;
+  lamH *= (1 + safeNum(ha.homeAtkAdj, 0) + openAdj + hFat);
+  lamA *= (1 + safeNum(ha.awayAtkAdj, 0) + openAdj + aFat);
 
   for (const p of (m.absentPlayers || [])) {
     if (!p || !p.active) continue;
@@ -116,6 +131,9 @@ export function computeAnalysisSummary(m, hkjcOverride = null) {
     if (p.side === "home") { lamH *= (1 + atkD * factor); lamA *= (1 + defD * factor); }
     else { lamA *= (1 + atkD * factor); lamH *= (1 + defD * factor); }
   }
+
+  if (ctx.homeHeavyLegs) { lamH *= 0.96; lamA *= 1.05; }
+  if (ctx.awayHeavyLegs) { lamA *= 0.96; lamH *= 1.05; }
 
   const ext = m.externalOdds || {};
   const devig = calcDevig1x2(ext.homeWin, ext.draw, ext.awayWin);
