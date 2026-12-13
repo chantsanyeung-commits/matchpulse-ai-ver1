@@ -58,7 +58,7 @@
       "3. 核實真實 H2H、兩隊最新傷停／停賽球員（頂層陣列 absentPlayers，每項必有 side: \"home\"|\"away\", active: true/false，長期傷兵預設 false）及賽程體能風險。\n" +
       "4. 搵出最新外圍莊家（Pinnacle / Bet365 及態度鮮明嘅中小公司）寫入頂層 externalOdds {source, homeWin, draw, awayWin, ahLine, ahHome, ahAway, ouLine, ouOver, ouUnder, htAhLine, htOuLine}，並將我提供嘅馬會賠率平鋪寫入頂層 hkjcOdds {ahLine, ahHome, ahAway, ouLine, ouOver, ouUnder}。\n" +
       "5. 拆解純主場 (home.venueSplit) 及純作客 (away.venueSplit)：包含 matches, record, goals, npxgFor, npxgAgainst, over25Pct, bttsPct, cleanSheetPct, venueRating，以及頂層 homeAdvantageAnalysis {summary, homeAtkAdj, awayAtkAdj}。防重複扣傷兵鐵律：homeAtkAdj／awayAtkAdj 只反映純主客場氣氛與場地適應增減（一般約 -0.08 至 +0.12），若 absentPlayers 已大幅扣除主力 atkDelta，切勿喺 homeAtkAdj／awayAtkAdj 重複再扣傷兵因素！\n" +
-      "6. 【近10場非十二碼 npxG 鐵律】嚴格採用近 10 場不含十二碼數據，寫入 home/away.npxgLast10 {matches, npxgFor, npxgAgainst, npGoalsFor, npGoalsAgainst, penaltiesFor, penaltiesAgainst, excludePenalties: true, source}，並同步填入 home/away.xgFor 及 xgAgainst。\n" +
+      "6. 【近10場 npxG ＋ 十二碼 0.50 折算鐵律】home/away.npxgLast10 {matches, npxgFor, npxgAgainst, npGoalsFor, npGoalsAgainst, penaltiesFor, penaltiesAgainst, excludePenalties: true, source}：npxgFor／npxgAgainst 仍必須填純非十二碼運動戰 npxG（並同步填入 home/away.xgFor 及 xgAgainst），同時**必須準確核實近 10 場獲得／被判十二碼次數**填入 penaltiesFor 與 penaltiesAgainst，系統會自動按「每球十二碼 = 0.50 xG」折算加回（避免重複計算，亦如實反映造點能力）。\n" +
       "7. 【上半場拆解】核實 home/away.firstHalf {matches, record, goals, gf, ga, over05Pct, over15Pct, cleanSheetPct, styleTag} 及頂層 firstHalfAnalysis {tempoAdj, summary}。鐵律：gf 與 ga 必須填「場均」上半場入球／失球（例如 0.72、0.45），嚴禁填全季總數（如 12、8）以免上半場 λ 爆表！\n" +
       "8. 【高權重：同級排名對手實績與作戰取態 (handicapTierAnalysis · 雙方正常正選前提)】填寫 favoriteSide, underdogSide, normalLineupFilterVerified: true、favoriteVsUnderdogTier {tierLabel, record, coverPct, busBreakingAbility(\"strong\"/\"medium\"/\"weak\"), tacticalApproach, rating, samples, note}、underdogVsFavoriteTier {tierLabel, record, holdPct, tacticalStance(\"park_bus\"/\"counter_threat\"/\"open_fight\"), resistanceLevel, rating, samples, note}、tacticalClashSummary、lean、summary。\n" +
       "9. 【近10場非十二碼終結診斷】填寫 home/away.finishing {matches, goalsFor, goalsAgainst, totalXgFor, totalXgAgainst, finishingTag, note} 及頂層 finishingAnalysis {summary}，指出有否十二碼灌水。\n" +
@@ -110,7 +110,7 @@
       "⚽ 賽事：" + m.homeTeam + " vs " + m.awayTeam + "（" + (m.league || "") + "｜" + (m.matchDate || "") + "）\n" +
       "🏆 模型最熱預測波膽：" + calc.predictedScore.label + " (" + (calc.predictedScore.p * 100).toFixed(1) + "%) ｜ Top 3：" + calc.topScores.slice(0, 3).map(function (s) { return s.label + "(" + (s.p * 100).toFixed(1) + "%)"; }).join("、") + "\n" +
       "📈 1X2 勝率：" + (calc.pH * 100).toFixed(1) + "% / " + (calc.pD * 100).toFixed(1) + "% / " + (calc.pA * 100).toFixed(1) + "% ｜ 半全場首選：" + (calc.htFt.sorted[0] ? (calc.htFt.sorted[0].label + " " + (calc.htFt.sorted[0].p * 100).toFixed(1) + "%") : "--") + "\n" +
-      "🎯 近10場非十二碼 npxG：主 " + np.homeF.toFixed(2) + "/" + np.homeA.toFixed(2) + " ｜ 客 " + np.awayF.toFixed(2) + "/" + np.awayA.toFixed(2) + "\n" +
+      "🎯 近10場 npxG（十二碼折算 " + (np.penXgWeight ?? 0.5).toFixed(2) + "/球）：主 " + np.homeF.toFixed(2) + "/" + np.homeA.toFixed(2) + " → 有效 " + (np.effHomeF ?? np.homeF).toFixed(2) + "/" + (np.effHomeA ?? np.homeA).toFixed(2) + " ｜ 客 " + np.awayF.toFixed(2) + "/" + np.awayA.toFixed(2) + " → 有效 " + (np.effAwayF ?? np.awayF).toFixed(2) + "/" + (np.effAwayA ?? np.awayA).toFixed(2) + "\n" +
       "⚔️ 同級正選對手參數（高權重 " + pt.peerWeightPct + "% · 正選核實=" + pt.normalLineupOnly + "）：強隊破陣=" + pt.favBusBreak + " ｜ 弱隊取態=" + pt.dogStance + "\n" +
       "⏳ 往績由近到遠遞減（上限 " + pt.h2hMaxWeightPct + "%）：" + h2h.summaryText + "\n" +
       "🧭 歐亞折算與造熱解盤：實力=" + mech.ui.strengthTeam + " / 熱點=" + mech.ui.hotTeam + " ｜ 縱向=" + mech.effectiveHeat + " ｜ 橫向(優先)=" + mech.latLabel + "\n" +
@@ -137,7 +137,7 @@
       "🎯 預測最熱比數：" + calc.predictedScore.label + " (" + (calc.predictedScore.p * 100).toFixed(1) + "%) ｜ Top 3：" + calc.topScores.slice(0, 3).map(function (s) { return s.label + "(" + (s.p * 100).toFixed(1) + "%)"; }).join("、"),
       "📈 1X2 勝率：" + (calc.pH * 100).toFixed(1) + "% / " + (calc.pD * 100).toFixed(1) + "% / " + (calc.pA * 100).toFixed(1) + "% ｜ 最熱半全場：" + (topHtFt ? (topHtFt.label + " " + (topHtFt.p * 100).toFixed(1) + "%") : "--"),
       "📊 全場預期入球 λ：" + calc.lam.lambdaH.toFixed(2) + " vs " + calc.lam.lambdaA.toFixed(2) + " (總 " + (calc.lam.lambdaH + calc.lam.lambdaA).toFixed(2) + ") ｜ 上半場：" + calc.lam.htLambdaH.toFixed(2) + " vs " + calc.lam.htLambdaA.toFixed(2),
-      "🧪 近10場非十二碼 npxG：主 " + np.homeF.toFixed(2) + "/" + np.homeA.toFixed(2) + " ｜ 客 " + np.awayF.toFixed(2) + "/" + np.awayA.toFixed(2),
+      "🧪 近10場 xG (含十二碼 " + (np.penXgWeight ?? 0.5).toFixed(2) + "/球折算)：主 " + (np.effHomeF ?? np.homeF).toFixed(2) + "/" + (np.effHomeA ?? np.homeA).toFixed(2) + " ｜ 客 " + (np.effAwayF ?? np.awayF).toFixed(2) + "/" + (np.effAwayA ?? np.awayA).toFixed(2),
       "⚔️ 同級正選取態 (" + pt.peerWeightPct + "%)：強隊破陣=" + pt.favBusBreak + " ｜ 弱隊取態=" + pt.dogStance,
       "🧭 歐亞橫向解盤：" + (calc.oddsMech ? calc.oddsMech.latLabel : "--"),
       "🏆 實戰決策：" + calc.verdict.headline,

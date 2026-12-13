@@ -687,6 +687,11 @@
         homeA: Math.max(0.1, E.safeNum($("inHomeNpxgA").value, hFallbackA)),
         awayF: Math.max(0.1, E.safeNum($("inAwayNpxgF").value, aFallbackF)),
         awayA: Math.max(0.1, E.safeNum($("inAwayNpxgA").value, aFallbackA)),
+        homePenF: Math.max(0, E.safeNum($("inHomePenF") && $("inHomePenF").value, 0)),
+        homePenA: Math.max(0, E.safeNum($("inHomePenA") && $("inHomePenA").value, 0)),
+        awayPenF: Math.max(0, E.safeNum($("inAwayPenF") && $("inAwayPenF").value, 0)),
+        awayPenA: Math.max(0, E.safeNum($("inAwayPenA") && $("inAwayPenA").value, 0)),
+        penXgWeight: E.safeNum($("inPenXgWeight") && $("inPenXgWeight").value, 0.5),
         blendMode: $("inNpxgBlendMode").value || "blend_65_35"
       },
       peerConfig: {
@@ -745,6 +750,20 @@
   }
 
   function updateBadgesAndPreviews(m, params, c) {
+    var npU = c.lam.npxgUsed || {};
+    var pW = E.safeNum(npU.penXgWeight, 0.5);
+    $("npxgHomePens").textContent = "🎯 獲 " + E.safeNum(npU.homePenF, 0) + " / 失 " + E.safeNum(npU.homePenA, 0) + (pW > 0 ? (" (+" + E.safeNum(npU.hPenAddF, 0).toFixed(2) + "/+" + E.safeNum(npU.hPenAddA, 0).toFixed(2) + ")") : "");
+    $("npxgAwayPens").textContent = "🎯 獲 " + E.safeNum(npU.awayPenF, 0) + " / 失 " + E.safeNum(npU.awayPenA, 0) + (pW > 0 ? (" (+" + E.safeNum(npU.aPenAddF, 0).toFixed(2) + "/+" + E.safeNum(npU.aPenAddA, 0).toFixed(2) + ")") : "");
+    if ($("npxgStatusPill")) {
+      $("npxgStatusPill").textContent = pW > 0
+        ? ("✅ 近10場 npxG ＋ 十二碼 " + pW.toFixed(2) + " 折算")
+        : "🚫 純非十二碼 npxG (0.00)";
+    }
+    var hMetaSrc = E.getTeamNpxgMeta(m.home, 1.4, 1.25), aMetaSrc = E.getTeamNpxgMeta(m.away, 1.25, 1.3);
+    $("npxgSourceNote").innerHTML =
+      "<span>📌 數據來源：" + E.esc(hMetaSrc.source || aMetaSrc.source || "模型基準 xG") + "</span>" +
+      '<span class="mono" style="color:var(--emerald);font-weight:700;">有效折算 xG：主 ' + E.safeNum(npU.effHomeF, npU.homeF).toFixed(2) + "/" + E.safeNum(npU.effHomeA, npU.homeA).toFixed(2) + " ｜ 客 " + E.safeNum(npU.effAwayF, npU.awayF).toFixed(2) + "/" + E.safeNum(npU.effAwayA, npU.awayA).toFixed(2) + "</span>";
+
     var pt = params.peerConfig;
     $("peerTierWeightLabel").textContent = pt.peerWeightPct + "%";
     $("h2hMaxWeightLabel").textContent = pt.h2hMaxWeightPct + "%";
@@ -1090,8 +1109,8 @@
         '<div class="grid-2"><div class="card-subtle" style="border-color:var(--cyan-border);display:flex;flex-direction:column;gap:7px;"><div style="display:flex;justify-content:space-between;"><strong style="color:var(--cyan);">⚔️ ' + E.esc(favName) + '</strong><strong class="mono" style="color:var(--cyan);">' + (fav.coverPct ?? "--") + '%</strong></div><div style="font-size:11.5px;color:var(--text-muted);">' + E.esc(fav.tierLabel || "--") + " ｜ " + E.esc(fav.record || "--") + "</div>" + renderSamples(fav.samples, "covered") + '</div><div class="card-subtle" style="border-color:var(--rose-border);display:flex;flex-direction:column;gap:7px;"><div style="display:flex;justify-content:space-between;"><strong style="color:var(--rose);">🛡️ ' + E.esc(dogName) + '</strong><strong class="mono" style="color:var(--emerald);">' + (dog.holdPct ?? "--") + '%</strong></div><div style="font-size:11.5px;color:var(--text-muted);">' + E.esc(dog.tierLabel || "--") + " ｜ " + E.esc(dog.record || "--") + "</div>" + renderSamples(dog.samples, "held") + "</div></div>" +
       "</div>" +
       '<div class="grid-2">' +
-        '<div class="card"><strong style="color:var(--cyan);">⚡ ' + E.esc(m.homeTeam) + ' L' + hMeta.matches + ' npxG 終結</strong><div class="mono" style="font-size:13px;font-weight:800;color:#fff;margin:8px 0;">npxGF ' + hMeta.npxgFor.toFixed(2) + " / npxGA " + hMeta.npxgAgainst.toFixed(2) + '</div><p style="font-size:12px;color:var(--text-secondary);margin:0;">' + E.esc(hFin.note || "--") + "</p></div>" +
-        '<div class="card"><strong style="color:var(--rose);">⚡ ' + E.esc(m.awayTeam) + ' L' + aMeta.matches + ' npxG 終結</strong><div class="mono" style="font-size:13px;font-weight:800;color:#fff;margin:8px 0;">npxGF ' + aMeta.npxgFor.toFixed(2) + " / npxGA " + aMeta.npxgAgainst.toFixed(2) + '</div><p style="font-size:12px;color:var(--text-secondary);margin:0;">' + E.esc(aFin.note || "--") + "</p></div>" +
+        '<div class="card"><strong style="color:var(--cyan);">⚡ ' + E.esc(m.homeTeam) + ' L' + hMeta.matches + ' npxG ＋ 十二碼折算</strong><div class="mono" style="font-size:13px;font-weight:800;color:#fff;margin:8px 0;">npxG ' + hMeta.npxgFor.toFixed(2) + " / " + hMeta.npxgAgainst.toFixed(2) + ' <span style="color:var(--emerald);font-size:11.5px;">→ 折算後 ' + E.safeNum(c.lam.npxgUsed.effHomeF, hMeta.npxgFor).toFixed(2) + " / " + E.safeNum(c.lam.npxgUsed.effHomeA, hMeta.npxgAgainst).toFixed(2) + '</span></div><p style="font-size:12px;color:var(--text-secondary);margin:0;">' + E.esc(hFin.note || "--") + "</p></div>" +
+        '<div class="card"><strong style="color:var(--rose);">⚡ ' + E.esc(m.awayTeam) + ' L' + aMeta.matches + ' npxG ＋ 十二碼折算</strong><div class="mono" style="font-size:13px;font-weight:800;color:#fff;margin:8px 0;">npxG ' + aMeta.npxgFor.toFixed(2) + " / " + aMeta.npxgAgainst.toFixed(2) + ' <span style="color:var(--emerald);font-size:11.5px;">→ 折算後 ' + E.safeNum(c.lam.npxgUsed.effAwayF, aMeta.npxgFor).toFixed(2) + " / " + E.safeNum(c.lam.npxgUsed.effAwayA, aMeta.npxgAgainst).toFixed(2) + '</span></div><p style="font-size:12px;color:var(--text-secondary);margin:0;">' + E.esc(aFin.note || "--") + "</p></div>" +
       "</div>";
 
     var lm = m.lineMovement || {}, op = lm.opening || {}, cl = lm.closing || {}, mech = c.oddsMech, ec = mech.euroConv || {};
@@ -1167,8 +1186,12 @@
     $("inHomeNpxgA").value = hMeta.npxgAgainst.toFixed(2);
     $("inAwayNpxgF").value = aMeta.npxgFor.toFixed(2);
     $("inAwayNpxgA").value = aMeta.npxgAgainst.toFixed(2);
-    $("npxgHomePens").textContent = hMeta.penaltiesFor != null ? ("🎯 獲 " + hMeta.penaltiesFor + " / 失 " + (hMeta.penaltiesAgainst ?? 0)) : "🎯 未提供";
-    $("npxgAwayPens").textContent = aMeta.penaltiesFor != null ? ("🎯 獲 " + aMeta.penaltiesFor + " / 失 " + (aMeta.penaltiesAgainst ?? 0)) : "🎯 未提供";
+    if ($("inHomePenF")) $("inHomePenF").value = String(hMeta.penaltiesFor != null ? hMeta.penaltiesFor : 0);
+    if ($("inHomePenA")) $("inHomePenA").value = String(hMeta.penaltiesAgainst != null ? hMeta.penaltiesAgainst : 0);
+    if ($("inAwayPenF")) $("inAwayPenF").value = String(aMeta.penaltiesFor != null ? aMeta.penaltiesFor : 0);
+    if ($("inAwayPenA")) $("inAwayPenA").value = String(aMeta.penaltiesAgainst != null ? aMeta.penaltiesAgainst : 0);
+    $("npxgHomePens").textContent = hMeta.penaltiesFor != null ? ("🎯 獲 " + hMeta.penaltiesFor + " / 失 " + (hMeta.penaltiesAgainst ?? 0)) : "🎯 獲 0 / 失 0";
+    $("npxgAwayPens").textContent = aMeta.penaltiesFor != null ? ("🎯 獲 " + aMeta.penaltiesFor + " / 失 " + (aMeta.penaltiesAgainst ?? 0)) : "🎯 獲 0 / 失 0";
     $("npxgSourceNote").textContent = "📌 數據來源：" + (hMeta.source || aMeta.source || "模型基準 xG");
   }
 

@@ -102,12 +102,21 @@ export function computeAnalysisSummary(m, hkjcOverride = null) {
   const aAtk = safeNum(aNp.npxgFor, safeNum(m.away && m.away.xgFor, 1.25));
   const aDef = safeNum(aNp.npxgAgainst, safeNum(m.away && m.away.xgAgainst, 1.30));
 
+  // Half-weight penalty xG calibration (0.50 xG per penalty over L10 sample)
+  const PEN_XG_WEIGHT = 0.5;
+  const hMatches = Math.max(5, safeNum(hNp.matches, 10));
+  const aMatches = Math.max(5, safeNum(aNp.matches, 10));
+  const hPenAddF = Math.min(0.40, (Math.max(0, safeNum(hNp.penaltiesFor, 0)) * PEN_XG_WEIGHT) / hMatches);
+  const hPenAddA = Math.min(0.40, (Math.max(0, safeNum(hNp.penaltiesAgainst, 0)) * PEN_XG_WEIGHT) / hMatches);
+  const aPenAddF = Math.min(0.40, (Math.max(0, safeNum(aNp.penaltiesFor, 0)) * PEN_XG_WEIGHT) / aMatches);
+  const aPenAddA = Math.min(0.40, (Math.max(0, safeNum(aNp.penaltiesAgainst, 0)) * PEN_XG_WEIGHT) / aMatches);
+
   const hvs = (m.home && m.home.venueSplit) || {};
   const avs = (m.away && m.away.venueSplit) || {};
-  const hvAtk = hvs.npxgFor != null ? (0.65 * hAtk + 0.35 * safeNum(hvs.npxgFor, hAtk)) : hAtk;
-  const hvDef = hvs.npxgAgainst != null ? (0.65 * hDef + 0.35 * safeNum(hvs.npxgAgainst, hDef)) : hDef;
-  const avAtk = avs.npxgFor != null ? (0.65 * aAtk + 0.35 * safeNum(avs.npxgFor, aAtk)) : aAtk;
-  const avDef = avs.npxgAgainst != null ? (0.65 * aDef + 0.35 * safeNum(avs.npxgAgainst, aDef)) : aDef;
+  const hvAtk = (hvs.npxgFor != null ? (0.65 * hAtk + 0.35 * safeNum(hvs.npxgFor, hAtk)) : hAtk) + hPenAddF;
+  const hvDef = (hvs.npxgAgainst != null ? (0.65 * hDef + 0.35 * safeNum(hvs.npxgAgainst, hDef)) : hDef) + hPenAddA;
+  const avAtk = (avs.npxgFor != null ? (0.65 * aAtk + 0.35 * safeNum(avs.npxgFor, aAtk)) : aAtk) + aPenAddF;
+  const avDef = (avs.npxgAgainst != null ? (0.65 * aDef + 0.35 * safeNum(avs.npxgAgainst, aDef)) : aDef) + aPenAddA;
 
   let lamH = (hvAtk * avDef) / avgH;
   let lamA = (avAtk * hvDef) / avgA;

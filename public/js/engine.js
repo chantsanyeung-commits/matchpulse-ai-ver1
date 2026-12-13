@@ -742,6 +742,22 @@
     var hAtk = npUI.homeF, hDef = npUI.homeA;
     var aAtk = npUI.awayF, aDef = npUI.awayA;
 
+    // Half-weight penalty xG calibration (default: each penalty = 0.50 xG over L10 sample)
+    var hMeta = getTeamNpxgMeta(m.home, hAtk, hDef);
+    var aMeta = getTeamNpxgMeta(m.away, aAtk, aDef);
+    var penW = Math.max(0, Math.min(1.0, safeNum(npUI.penXgWeight, 0.5)));
+    var hMatches = Math.max(5, safeNum(hMeta.matches, 10));
+    var aMatches = Math.max(5, safeNum(aMeta.matches, 10));
+    var hPenF = Math.max(0, safeNum(npUI.homePenF, safeNum(hMeta.penaltiesFor, 0)));
+    var hPenA = Math.max(0, safeNum(npUI.homePenA, safeNum(hMeta.penaltiesAgainst, 0)));
+    var aPenF = Math.max(0, safeNum(npUI.awayPenF, safeNum(aMeta.penaltiesFor, 0)));
+    var aPenA = Math.max(0, safeNum(npUI.awayPenA, safeNum(aMeta.penaltiesAgainst, 0)));
+
+    var hPenAddF = penW > 0 ? Math.min(0.40, (hPenF * penW) / hMatches) : 0;
+    var hPenAddA = penW > 0 ? Math.min(0.40, (hPenA * penW) / hMatches) : 0;
+    var aPenAddF = penW > 0 ? Math.min(0.40, (aPenF * penW) / aMatches) : 0;
+    var aPenAddA = penW > 0 ? Math.min(0.40, (aPenA * penW) / aMatches) : 0;
+
     var hvs = (m.home && m.home.venueSplit) || {};
     var avs = (m.away && m.away.venueSplit) || {};
     var hVenueF = hvs.npxgFor != null ? safeNum(hvs.npxgFor, hAtk) : (hvs.xgFor != null ? safeNum(hvs.xgFor, hAtk) : null);
@@ -750,10 +766,10 @@
     var aVenueA = avs.npxgAgainst != null ? safeNum(avs.npxgAgainst, aDef) : (avs.xgAgainst != null ? safeNum(avs.xgAgainst, aDef) : null);
 
     var usePureL10 = npUI.blendMode === "pure_l10";
-    var hvAtk = (!usePureL10 && hVenueF !== null) ? (0.65 * hAtk + 0.35 * hVenueF) : hAtk;
-    var hvDef = (!usePureL10 && hVenueA !== null) ? (0.65 * hDef + 0.35 * hVenueA) : hDef;
-    var avAtk = (!usePureL10 && aVenueF !== null) ? (0.65 * aAtk + 0.35 * aVenueF) : aAtk;
-    var avDef = (!usePureL10 && aVenueA !== null) ? (0.65 * aDef + 0.35 * aVenueA) : aDef;
+    var hvAtk = ((!usePureL10 && hVenueF !== null) ? (0.65 * hAtk + 0.35 * hVenueF) : hAtk) + hPenAddF;
+    var hvDef = ((!usePureL10 && hVenueA !== null) ? (0.65 * hDef + 0.35 * hVenueA) : hDef) + hPenAddA;
+    var avAtk = ((!usePureL10 && aVenueF !== null) ? (0.65 * aAtk + 0.35 * aVenueF) : aAtk) + aPenAddF;
+    var avDef = ((!usePureL10 && aVenueA !== null) ? (0.65 * aDef + 0.35 * aVenueA) : aDef) + aPenAddA;
 
     var lamH = (hvAtk * avDef) / avgH;
     var lamA = (avAtk * hvDef) / avgA;
@@ -928,7 +944,14 @@
       htLambdaA: Math.max(0.08, Math.min(3.0, htLamA)),
       rho: safeNum(lp.rho, -0.05),
       extDevig: extDevig,
-      npxgUsed: npUI,
+      npxgUsed: Object.assign({}, npUI, {
+        penXgWeight: penW,
+        homePenF: hPenF, homePenA: hPenA, awayPenF: aPenF, awayPenA: aPenA,
+        homeMatches: hMatches, awayMatches: aMatches,
+        hPenAddF: hPenAddF, hPenAddA: hPenAddA, aPenAddF: aPenAddF, aPenAddA: aPenAddA,
+        effHomeF: hAtk + hPenAddF, effHomeA: hDef + hPenAddA,
+        effAwayF: aAtk + aPenAddF, effAwayA: aDef + aPenAddA
+      }),
       peerConfig: pt,
       decayedH2H: decayedH2H,
       htAutoNormalized: htAutoNormalized,
@@ -1231,13 +1254,20 @@
       globalWarnings.push("⚠️ 同級對手樣本未勾選「雙方正選陣容前提」：系統已自動將同級對手權重折半，避免受輪換／副選盃賽失真影響。");
     }
 
-    var hNp = (m.home && m.home.npxgLast10) || {};
-    var aNp = (m.away && m.away.npxgLast10) || {};
-    if (safeNum(hNp.penaltiesFor, 0) >= 3) {
-      globalWarnings.push("🎯 十二碼灌水警示：" + m.homeTeam + " 近 " + safeNum(hNp.matches, 10) + " 場獲判 " + hNp.penaltiesFor + " 個十二碼，模型已剔除點球 xG，還原真實運動戰威脅 (npxGF " + npxgUsed.homeF.toFixed(2) + ")。");
+    var penW = safeNum(npxgUsed.penXgWeight, 0.5);
+    var hPenCnt = safeNum(npxgUsed.homePenF, safeNum(m.home && m.home.npxgLast10 && m.home.npxgLast10.penaltiesFor, 0));
+    var aPenCnt = safeNum(npxgUsed.awayPenF, safeNum(m.away && m.away.npxgLast10 && m.away.npxgLast10.penaltiesFor, 0));
+    var hPenM = safeNum(npxgUsed.homeMatches, 10);
+    var aPenM = safeNum(npxgUsed.awayMatches, 10);
+    if (hPenCnt >= 3) {
+      globalWarnings.push(penW > 0
+        ? ("🎯 十二碼折算校準：" + m.homeTeam + " 近 " + hPenM + " 場獲判 " + hPenCnt + " 個十二碼，已按每球 " + penW.toFixed(2) + " xG 折算加回（場均 +" + safeNum(npxgUsed.hPenAddF, 0).toFixed(2) + " → 有效 xGF " + safeNum(npxgUsed.effHomeF, npxgUsed.homeF).toFixed(2) + "），兼顧造點能力與防灌水。")
+        : ("🎯 十二碼灌水警示：" + m.homeTeam + " 近 " + hPenM + " 場獲判 " + hPenCnt + " 個十二碼，模型已完全剔除點球 xG，還原純運動戰威脅 (npxGF " + npxgUsed.homeF.toFixed(2) + ")。"));
     }
-    if (safeNum(aNp.penaltiesFor, 0) >= 3) {
-      globalWarnings.push("🎯 十二碼灌水警示：" + m.awayTeam + " 近 " + safeNum(aNp.matches, 10) + " 場獲判 " + aNp.penaltiesFor + " 個十二碼，模型已剔除點球 xG，還原真實運動戰威脅 (npxGF " + npxgUsed.awayF.toFixed(2) + ")。");
+    if (aPenCnt >= 3) {
+      globalWarnings.push(penW > 0
+        ? ("🎯 十二碼折算校準：" + m.awayTeam + " 近 " + aPenM + " 場獲判 " + aPenCnt + " 個十二碼，已按每球 " + penW.toFixed(2) + " xG 折算加回（場均 +" + safeNum(npxgUsed.aPenAddF, 0).toFixed(2) + " → 有效 xGF " + safeNum(npxgUsed.effAwayF, npxgUsed.awayF).toFixed(2) + "），兼顧造點能力與防灌水。")
+        : ("🎯 十二碼灌水警示：" + m.awayTeam + " 近 " + aPenM + " 場獲判 " + aPenCnt + " 個十二碼，模型已完全剔除點球 xG，還原純運動戰威脅 (npxGF " + npxgUsed.awayF.toFixed(2) + ")。"));
     }
 
     var activeAbs = (m.absentPlayers || []).filter(function (p) { return p && p.active; });

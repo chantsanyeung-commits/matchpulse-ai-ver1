@@ -505,12 +505,17 @@
             </div>
           </div>
 
-          <!-- Studio Tab 2: L10 npxG -->
+          <!-- Studio Tab 2: L10 npxG + Discounted Penalty xG -->
           <div id="studioPaneNpxg" class="card hidden" style="display:flex;flex-direction:column;gap:14px;">
             <div class="card-header" style="margin-bottom:0;">
-              <div><h3 class="card-title">🎯 xG 口徑校準：近 10 場非十二碼 (L10 npxG)</h3><p class="card-subtitle">剔除十二碼灌水，精準還原近 10 場運動戰攻防質素</p></div>
+              <div><h3 class="card-title">🎯 xG 口徑校準：近 10 場 npxG ＋ 十二碼 0.50 折算</h3><p class="card-subtitle">以近 10 場非十二碼 npxG 為底，預設按「每球十二碼 = 0.50 xG」折算加回（可即時切換比較）</p></div>
               <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
-                <span id="npxgStatusPill" class="pill pill-emerald">✅ 已鎖定：近10場 npxG</span>
+                <span id="npxgStatusPill" class="pill pill-emerald">✅ 近10場 npxG ＋ 十二碼 0.50 折算</span>
+                <select id="inPenXgWeight" onchange="AppUI.recalculate()" class="select" style="width:auto;min-width:215px;">
+                  <option value="0.5" selected>🎯 十二碼折算：每球 0.50 xG（預設）</option>
+                  <option value="0">🚫 純非十二碼 npxG (0.00)</option>
+                  <option value="0.76">📊 完整標準點球 (0.76 xG)</option>
+                </select>
                 <select id="inNpxgBlendMode" onchange="AppUI.recalculate()" class="select" style="width:auto;min-width:240px;">
                   <option value="blend_65_35" selected>近10場 npxG 65% + 主客場拆解 35%</option>
                   <option value="pure_l10">純用近10場 npxG (100%)</option>
@@ -526,6 +531,8 @@
                 <div class="grid-2" style="gap:10px;">
                   <div><label class="field-label" for="inHomeNpxgF">主隊近10場 npxGF</label><input id="inHomeNpxgF" type="number" step="0.01" min="0.1" max="5.0" oninput="AppUI.onNpxgManualEdit()" class="input input-center input-cyan mono" /></div>
                   <div><label class="field-label" for="inHomeNpxgA">主隊近10場 npxGA</label><input id="inHomeNpxgA" type="number" step="0.01" min="0.1" max="5.0" oninput="AppUI.onNpxgManualEdit()" class="input input-center mono" /></div>
+                  <div><label class="field-label" for="inHomePenF">近10場獲十二碼（次）</label><input id="inHomePenF" type="number" step="1" min="0" max="15" value="0" oninput="AppUI.onNpxgManualEdit()" class="input input-center mono" /></div>
+                  <div><label class="field-label" for="inHomePenA">近10場失十二碼（次）</label><input id="inHomePenA" type="number" step="1" min="0" max="15" value="0" oninput="AppUI.onNpxgManualEdit()" class="input input-center mono" /></div>
                 </div>
               </div>
               <div class="card-subtle" style="border-color:var(--rose-border);">
@@ -536,6 +543,8 @@
                 <div class="grid-2" style="gap:10px;">
                   <div><label class="field-label" for="inAwayNpxgF">客隊近10場 npxGF</label><input id="inAwayNpxgF" type="number" step="0.01" min="0.1" max="5.0" oninput="AppUI.onNpxgManualEdit()" class="input input-center input-rose mono" /></div>
                   <div><label class="field-label" for="inAwayNpxgA">客隊近10場 npxGA</label><input id="inAwayNpxgA" type="number" step="0.01" min="0.1" max="5.0" oninput="AppUI.onNpxgManualEdit()" class="input input-center mono" /></div>
+                  <div><label class="field-label" for="inAwayPenF">近10場獲十二碼（次）</label><input id="inAwayPenF" type="number" step="1" min="0" max="15" value="0" oninput="AppUI.onNpxgManualEdit()" class="input input-center mono" /></div>
+                  <div><label class="field-label" for="inAwayPenA">近10場失十二碼（次）</label><input id="inAwayPenA" type="number" step="1" min="0" max="15" value="0" oninput="AppUI.onNpxgManualEdit()" class="input input-center mono" /></div>
                 </div>
               </div>
             </div>
