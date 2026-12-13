@@ -35,10 +35,17 @@ export default async function handler(req, res) {
     // 2. Fetch analysis cache summaries for these fixture IDs
     const analysisMap = new Map();
     if (fixtures.length > 0) {
-      const idList = fixtures.map((f) => `"${String(f.id).replace(/"/g, "")}"`).join(",");
-      const aQs = `fixture_id=in.(${encodeURIComponent(idList)})&select=fixture_id,predicted_score,confidence_score,verdict_headline,model_used,analyzed_at,hkjc_odds`;
-      const analyses = (await sbSelect("match_analyses", aQs)) || [];
-      for (const a of analyses) analysisMap.set(a.fixture_id, a);
+      try {
+        // PostgREST requires literal commas separating double-quoted values inside in.(...)
+        const idList = fixtures
+          .map((f) => `%22${encodeURIComponent(String(f.id).replace(/"/g, ""))}%22`)
+          .join(",");
+        const aQs = `fixture_id=in.(${idList})&select=fixture_id,predicted_score,confidence_score,verdict_headline,model_used,analyzed_at,hkjc_odds`;
+        const analyses = (await sbSelect("match_analyses", aQs)) || [];
+        for (const a of analyses) analysisMap.set(a.fixture_id, a);
+      } catch {
+        // Never block fixture list rendering if secondary cache lookup fails
+      }
     }
 
     // 3. Fetch lightweight date counts for [today-1 .. today+6]

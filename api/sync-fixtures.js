@@ -66,51 +66,101 @@ async function fetchFootballDataFixtures(dateFrom, dateTo) {
   });
 }
 
-async function fetchEspnLeagueFixtures(leagueObj, dateFrom, dateTo) {
-  const d1 = dateFrom.replace(/-/g, "");
-  const d2 = dateTo.replace(/-/g, "");
-  const url = `https://site.api.espn.com/apis/site/v2/sports/soccer/${leagueObj.espnSlug}/scoreboard?dates=${d1}-${d2}`;
+function mapEspnEvent(leagueObj, ev) {
+  const comp = (ev.competitions && ev.competitions[0]) || {};
+  const teams = Array.isArray(comp.competitors) ? comp.competitors : [];
+  const hObj = teams.find((t) => t.homeAway === "home") || teams[0] || {};
+  const aObj = teams.find((t) => t.homeAway === "away") || teams[1] || {};
+  const homeEn = hObj.team?.displayName || hObj.team?.name || "Home";
+  const awayEn = aObj.team?.displayName || aObj.team?.name || "Away";
+  const kickoff = ev.date || new Date().toISOString();
+  const stState = ev.status?.type?.state || "pre";
+  const isFinishedOrLive = stState === "post" || stState === "in";
+
+  return {
+    id: `espn_${leagueObj.code}_${ev.id}`,
+    source: "espn",
+    match_date: toHktDateStr(kickoff),
+    kickoff_utc: kickoff,
+    league_code: leagueObj.code,
+    league_name: leagueObj.name,
+    matchday: comp.notes?.[0]?.headline || "",
+    home_team: translateTeamName(homeEn),
+    away_team: translateTeamName(awayEn),
+    home_en: homeEn,
+    away_en: awayEn,
+    status: mapEspnStatus(stState),
+    home_score: isFinishedOrLive && hObj.score != null ? Number(hObj.score) : null,
+    away_score: isFinishedOrLive && aObj.score != null ? Number(aObj.score) : null,
+    basic_meta: {
+      venue: comp.venue?.fullName || "",
+      homeRecord: hObj.records?.[0]?.summary || "",
+      awayRecord: aObj.records?.[0]?.summary || ""
+    },
+    updated_at: new Date().toISOString()
+  };
+}
+
+async function fetchEspnScoreboardParam(slug, dateParam) {
+  const url = `https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/scoreboard?dates=${dateParam}`;
   const res = await fetch(url, {
-    headers: { "User-Agent": "MatchPulseAI/4.1" }
+    headers: { "User-Agent": "Mozilla/5.0 (compatible; MatchPulseAI/4.1)" }
   });
   if (!res.ok) return [];
   const json = await res.json();
-  const events = Array.isArray(json.events) ? json.events : [];
+  return Array.isArray(json.events) ? json.events : [];
+}
 
-  return events.map((ev) => {
-    const comp = (ev.competitions && ev.competitions[0]) || {};
-    const teams = Array.isArray(comp.competitors) ? comp.competitors : [];
-    const hObj = teams.find((t) => t.homeAway === "home") || teams[0] || {};
-    const aObj = teams.find((t) => t.homeAway === "away") || teams[1] || {};
-    const homeEn = hObj.team?.displayName || hObj.team?.name || "Home";
-    const awayEn = aObj.team?.displayName || aObj.team?.name || "Away";
-    const kickoff = ev.date || new Date().toISOString();
-    const stState = ev.status?.type?.state || "pre";
-    const isFinishedOrLive = stState === "post" || stState === "in";
+async function fetchEspnLeagueFixtures(leagueObj, dateFrom, dateTo) {
+  // ESPN rejects YYYYMMDD-YYYYMMDD ranges with HTTP 400 on many soccer endpoints.
+  // Fetch reliable monthly YYYYMM first, then fallback to day-by-day YYYYMMDD if empty.
+  const months = Array.from(new Set([
+    dateFrom.slice(0, 7).replace("-", ""),
+    dateTo.slice(0, 7).replace("-", "")
+  ]));
 
-    return {
-      id: `espn_${leagueObj.code}_${ev.id}`,
-      source: "espn",
-      match_date: toHktDateStr(kickoff),
-      kickoff_utc: kickoff,
-      league_code: leagueObj.code,
-      league_name: leagueObj.name,
-      matchday: comp.notes?.[0]?.headline || "",
-      home_team: translateTeamName(homeEn),
-      away_team: translateTeamName(awayEn),
-      home_en: homeEn,
-      away_en: awayEn,
-      status: mapEspnStatus(stState),
-      home_score: isFinishedOrLive && hObj.score != null ? Number(hObj.score) : null,
-      away_score: isFinishedOrLive && aObj.score != null ? Number(aObj.score) : null,
-      basic_meta: {
-        venue: comp.venue?.fullName || "",
-        homeRecord: hObj.records?.[0]?.summary || "",
-        awayRecord: aObj.records?.[0]?.summary || ""
-      },
-      updated_at: new Date().toISOString()
-    };
-  });
+  let rawEvents = [];
+  for (const ym of months) {
+    try {
+      const evs = await fetchEspnScoreboardParam(leagueObj.espnSlug, ym);
+      rawEvents.push(...evs);
+    } catch {
+      // ignore and allow fallback
+    }
+  }
+
+  // Filter monthly events to [dateFrom, dateTo] in HKT
+  let mapped = rawEvents
+    .map((ev) => mapEspnEvent(leagueObj, ev))
+    .filter((r) => r.match_date >= dateFrom && r.match_date <= dateTo);
+
+  // Fallback: day-by-day YYYYMMDD across dateFrom..dateTo if monthly returned nothing
+  if (mapped.length === 0) {
+    const days = [];
+    for (let d = 0; d <= 8; d++) {
+      const ds = shiftDateStr(dateFrom, d);
+      if (ds > dateTo) break;
+      days.push(ds.replace(/-/g, ""));
+    }
+    const dayResults = await Promise.allSettled(
+      days.map((ymd) => fetchEspnScoreboardParam(leagueObj.espnSlug, ymd))
+    );
+    const seen = new Set();
+    for (const r of dayResults) {
+      if (r.status === "fulfilled") {
+        for (const ev of r.value) {
+          if (seen.has(ev.id)) continue;
+          seen.add(ev.id);
+          const row = mapEspnEvent(leagueObj, ev);
+          if (row.match_date >= dateFrom && row.match_date <= dateTo) {
+            mapped.push(row);
+          }
+        }
+      }
+    }
+  }
+
+  return mapped;
 }
 
 async function fetchExternalOddsMap(leaguesToFetch) {

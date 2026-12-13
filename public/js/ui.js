@@ -30,6 +30,7 @@
     lobbyLeague: "ALL",
     lobbyFixtures: [],
     lobbyDateCounts: {},
+    autoSyncedOnce: false,
     activeFixture: null,         // Currently selected fixture row from Lobby
     activeFixtureAnalyzed: true,
     activeAnalysisMeta: null,
@@ -278,14 +279,20 @@
     var box = $("lobbyFixturesContainer");
 
     if (!list.length) {
+      var availDates = Object.keys(state.lobbyDateCounts || {}).filter(function (k) { return state.lobbyDateCounts[k] > 0; }).sort();
+      var jumpBtns = availDates.slice(0, 4).map(function (ds) {
+        return '<button type="button" class="btn btn-secondary btn-sm" onclick="AppUI.selectLobbyDate(\'' + ds + '\')">📅 跳去 ' + ds.slice(5) + " (" + state.lobbyDateCounts[ds] + "場)</button>";
+      }).join("");
+
       box.innerHTML =
         '<div class="card text-center" style="padding:36px 20px;display:flex;flex-direction:column;align-items:center;gap:10px;">' +
           '<div style="font-size:28px;">📭</div>' +
           '<div style="font-size:14px;font-weight:800;color:#fff;">' + E.esc(state.lobbyDate) + " 暫無符合篩選條件嘅球賽</div>" +
-          '<div style="font-size:12px;color:var(--text-muted);max-width:420px;">你可以切換上方其他日期，或撳「🔄 同步最新賽程」拉取最新五大聯賽＋歐聯／歐霸名單。</div>' +
-          '<div style="display:flex;gap:8px;margin-top:4px;">' +
+          '<div style="font-size:12px;color:var(--text-muted);max-width:440px;">你可以切換上方其他日期，或撳「🔄 同步最新賽程」即時拉取未來 7 日五大聯賽＋歐聯／歐霸名單。</div>' +
+          '<div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:4px;">' +
             '<button type="button" class="btn btn-primary btn-sm" onclick="AppUI.syncCloudFixtures()">🔄 同步最新賽程</button>' +
-            '<button type="button" class="btn btn-secondary btn-sm" onclick="AppUI.selectLobbyLeague(\'ALL\')">顯示全部聯賽</button>' +
+            (state.lobbyLeague !== "ALL" ? '<button type="button" class="btn btn-secondary btn-sm" onclick="AppUI.selectLobbyLeague(\'ALL\')">顯示全部聯賽</button>' : "") +
+            jumpBtns +
           "</div>" +
         "</div>";
       return;
@@ -359,6 +366,16 @@
         state.lobbyDateCounts = data.dateCounts || {};
         renderLobbyDateStrip();
         renderLobbyFixtures();
+
+        // Auto-sync once automatically when cloud database is brand-new & completely empty
+        var totalAcrossWindow = Object.keys(state.lobbyDateCounts).reduce(function (acc, k) {
+          return acc + (state.lobbyDateCounts[k] || 0);
+        }, 0);
+        if (data.mode === "cloud" && totalAcrossWindow === 0 && !state.autoSyncedOnce) {
+          state.autoSyncedOnce = true;
+          showToast("🔄 首次偵測到資料庫未有賽程，正自動同步未來 7 日球賽名單...", false);
+          syncCloudFixtures();
+        }
       })
       .catch(handleApiError);
   }
@@ -384,6 +401,9 @@
         btn.textContent = "🔄 同步最新賽程";
         if (res.localDemo) {
           showToast("ℹ️ " + res.message, false);
+        } else if (res.syncedCount === 0) {
+          showToast("⚠️ 同步完成但未來 7 日暫抓到 0 場（來源：" + ((res.sourcesUsed || []).join(", ") || "無") + "）", true);
+          loadLobbyFixtures();
         } else {
           showToast("✅ 已同步 " + res.syncedCount + " 場未來 7 日五大聯賽＋歐聯／歐霸賽程！", false);
           loadLobbyFixtures();
