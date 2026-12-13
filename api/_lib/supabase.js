@@ -9,8 +9,20 @@ export function isSupabaseConfigured() {
   );
 }
 
+function normalizeSupabaseUrl(raw) {
+  let u = String(raw || "").trim().replace(/\/+$/, "");
+  if (!u) return "";
+  if (/^[a-z0-9-]+$/i.test(u)) {
+    return `https://${u}.supabase.co`;
+  }
+  if (!/^https?:\/\//i.test(u)) {
+    u = `https://${u}`;
+  }
+  return u;
+}
+
 function getBaseConfig() {
-  const url = (process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
+  const url = normalizeSupabaseUrl(process.env.SUPABASE_URL);
   const key = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
   if (!url || !key) {
     throw new Error("SUPABASE_NOT_CONFIGURED");
@@ -20,14 +32,17 @@ function getBaseConfig() {
 
 export async function sbRequest(path, { method = "GET", body = null, headers = {} } = {}) {
   const { url, key } = getBaseConfig();
+  const isLegacyJwt = key.startsWith("eyJ") && key.split(".").length === 3;
+  const authHeaders = {
+    apikey: key,
+    "Content-Type": "application/json",
+    ...(isLegacyJwt ? { Authorization: `Bearer ${key}` } : {}),
+    ...headers
+  };
+
   const res = await fetch(`${url}/rest/v1/${path}`, {
     method,
-    headers: {
-      apikey: key,
-      Authorization: `Bearer ${key}`,
-      "Content-Type": "application/json",
-      ...headers
-    },
+    headers: authHeaders,
     body: body != null ? JSON.stringify(body) : undefined
   });
 
