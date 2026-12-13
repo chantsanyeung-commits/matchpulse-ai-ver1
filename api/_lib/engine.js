@@ -119,8 +119,31 @@ export function computeAnalysisSummary(m, hkjcOverride = null) {
   const aFatRaw = safeNum(m.away?.schedule?.fatigueAdj, 0);
   const hFat = (ctx.homeHeavyLegs && hFatRaw < 0) ? 0 : hFatRaw;
   const aFat = (ctx.awayHeavyLegs && aFatRaw < 0) ? 0 : aFatRaw;
-  lamH *= (1 + safeNum(ha.homeAtkAdj, 0) + openAdj + hFat);
-  lamA *= (1 + safeNum(ha.awayAtkAdj, 0) + openAdj + aFat);
+
+  // Prevent double-penalizing injuries between absentPlayers and homeAdvantageAnalysis
+  let activeAbsAtkDropH = 0, activeAbsAtkDropA = 0;
+  for (const p of (m.absentPlayers || [])) {
+    if (!p || !p.active || p.roleType === "gk") continue;
+    const mult = p.replacementGrade === "equal" ? 0.25 : (p.replacementGrade === "cliff" ? 1.35 : 0.80);
+    const factor = p.roleType === "bench" ? 0.35 : 1.0;
+    const effAtkD = safeNum(p.atkDelta, 0) * mult * factor;
+    if (effAtkD < 0) {
+      if (p.side === "home") activeAbsAtkDropH += effAtkD;
+      else activeAbsAtkDropA += effAtkD;
+    }
+  }
+  const haMentionsInjury = /傷|缺陣|缺席|停賽|殘陣|傷兵|少咗|核心缺/.test(String(ha.summary || ""));
+  const rawHomeAtkAdj = Math.max(-0.18, Math.min(0.18, safeNum(ha.homeAtkAdj, 0)));
+  const rawAwayAtkAdj = Math.max(-0.18, Math.min(0.18, safeNum(ha.awayAtkAdj, 0)));
+  const effHomeAtkAdj = (activeAbsAtkDropH <= -0.06 && rawHomeAtkAdj < 0)
+    ? (haMentionsInjury ? Math.max(-0.02, rawHomeAtkAdj * 0.25) : Math.max(-0.04, rawHomeAtkAdj * 0.5))
+    : rawHomeAtkAdj;
+  const effAwayAtkAdj = (activeAbsAtkDropA <= -0.06 && rawAwayAtkAdj < 0)
+    ? (haMentionsInjury ? Math.max(-0.02, rawAwayAtkAdj * 0.25) : Math.max(-0.04, rawAwayAtkAdj * 0.5))
+    : rawAwayAtkAdj;
+
+  lamH *= (1 + effHomeAtkAdj + openAdj + hFat);
+  lamA *= (1 + effAwayAtkAdj + openAdj + aFat);
 
   for (const p of (m.absentPlayers || [])) {
     if (!p || !p.active) continue;

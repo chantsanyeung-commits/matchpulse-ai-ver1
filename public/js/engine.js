@@ -78,6 +78,41 @@
     return { g1: Number(m[1]), g2: Number(m[2]) };
   }
 
+  // Auto-normalize firstHalf.gf / ga when an AI accidentally enters season totals instead of per-match averages
+  function normalizeFirstHalfPair(fhObj) {
+    if (!fhObj || fhObj.gf == null || fhObj.ga == null) {
+      return { valid: false, gf: null, ga: null, autoConverted: false };
+    }
+    var rawGf = safeNum(fhObj.gf, null);
+    var rawGa = safeNum(fhObj.ga, null);
+    if (rawGf == null || rawGa == null || rawGf < 0 || rawGa < 0) {
+      return { valid: false, gf: null, ga: null, autoConverted: false };
+    }
+    var mCount = safeNum(fhObj.matches, 0);
+    var looksLikeTotals = (
+      rawGf >= 2.5 || rawGa >= 2.5 ||
+      (mCount >= 4 && Number.isInteger(rawGf) && Number.isInteger(rawGa) && (rawGf + rawGa) >= 4)
+    );
+    if (looksLikeTotals) {
+      if (mCount >= 3) {
+        return {
+          valid: true,
+          gf: Math.max(0.05, Math.min(2.2, rawGf / mCount)),
+          ga: Math.max(0.05, Math.min(2.2, rawGa / mCount)),
+          autoConverted: true
+        };
+      }
+      // Total entered without valid match count -> ignore rather than exploding htLambda
+      return { valid: false, gf: null, ga: null, autoConverted: true };
+    }
+    return {
+      valid: true,
+      gf: Math.max(0.05, Math.min(2.2, rawGf)),
+      ga: Math.max(0.05, Math.min(2.2, rawGa)),
+      autoConverted: false
+    };
+  }
+
   // -------------------------------------------------------------------------
   // L10 npxG Metadata
   // -------------------------------------------------------------------------
@@ -732,8 +767,40 @@
     var hFat = (ctx.homeHeavyLegs && hFatRaw < 0) ? 0 : hFatRaw;
     var aFat = (ctx.awayHeavyLegs && aFatRaw < 0) ? 0 : aFatRaw;
 
-    lamH *= (1 + safeNum(ha.homeAtkAdj, 0) + openAdj + hFat);
-    lamA *= (1 + safeNum(ha.awayAtkAdj, 0) + openAdj + aFat);
+    // Pre-scan active absentPlayers attacking drop to prevent double-counting injuries inside homeAtkAdj / awayAtkAdj
+    var activeAbsAtkDropH = 0, activeAbsAtkDropA = 0;
+    (m.absentPlayers || []).forEach(function (p) {
+      if (!p || !p.active) return;
+      var role = detectPlayerRole(p);
+      if (role === "gk") return;
+      var vorpMult = getVorpMultiplier(detectReplacementGrade(p));
+      var roleFactor = role === "bench" ? 0.35 : 1.0;
+      var effAtkD = safeNum(p.atkDelta, 0) * vorpMult * roleFactor;
+      if (effAtkD < 0) {
+        if (p.side === "home") activeAbsAtkDropH += effAtkD;
+        else activeAbsAtkDropA += effAtkD;
+      }
+    });
+
+    var haSummaryStr = String(ha.summary || "");
+    var haMentionsInjury = /傷|缺陣|缺席|停賽|殘陣|傷兵|少咗|核心缺/.test(haSummaryStr);
+    var rawHomeAtkAdj = Math.max(-0.18, Math.min(0.18, safeNum(ha.homeAtkAdj, 0)));
+    var rawAwayAtkAdj = Math.max(-0.18, Math.min(0.18, safeNum(ha.awayAtkAdj, 0)));
+    var effHomeAtkAdj = rawHomeAtkAdj;
+    var effAwayAtkAdj = rawAwayAtkAdj;
+    var injOverlapGuarded = false;
+
+    if (activeAbsAtkDropH <= -0.06 && rawHomeAtkAdj < 0) {
+      effHomeAtkAdj = haMentionsInjury ? Math.max(-0.02, rawHomeAtkAdj * 0.25) : Math.max(-0.04, rawHomeAtkAdj * 0.5);
+      if (Math.abs(effHomeAtkAdj - rawHomeAtkAdj) > 0.005) injOverlapGuarded = true;
+    }
+    if (activeAbsAtkDropA <= -0.06 && rawAwayAtkAdj < 0) {
+      effAwayAtkAdj = haMentionsInjury ? Math.max(-0.02, rawAwayAtkAdj * 0.25) : Math.max(-0.04, rawAwayAtkAdj * 0.5);
+      if (Math.abs(effAwayAtkAdj - rawAwayAtkAdj) > 0.005) injOverlapGuarded = true;
+    }
+
+    lamH *= (1 + effHomeAtkAdj + openAdj + hFat);
+    lamA *= (1 + effAwayAtkAdj + openAdj + aFat);
 
     // v3.7 Peer-Tier high weight
     var pt = params.peerConfig;
@@ -841,13 +908,14 @@
     lamA = Math.max(0.15, Math.min(5.5, lamA));
 
     var tempoAdj = safeNum(m.firstHalfAnalysis && m.firstHalfAnalysis.tempoAdj, 0);
-    var h1 = (m.home && m.home.firstHalf) || {};
-    var a1 = (m.away && m.away.firstHalf) || {};
+    var h1Norm = normalizeFirstHalfPair(m.home && m.home.firstHalf);
+    var a1Norm = normalizeFirstHalfPair(m.away && m.away.firstHalf);
+    var htAutoNormalized = !!(h1Norm.autoConverted || a1Norm.autoConverted);
     var htLamH = lamH * 0.44;
     var htLamA = lamA * 0.44;
-    if (h1.gf != null && a1.ga != null && a1.gf != null && h1.ga != null) {
-      htLamH = 0.65 * (lamH * 0.44) + 0.35 * ((safeNum(h1.gf, 0.55) + safeNum(a1.ga, 0.55)) / 2);
-      htLamA = 0.65 * (lamA * 0.44) + 0.35 * ((safeNum(a1.gf, 0.45) + safeNum(h1.ga, 0.45)) / 2);
+    if (h1Norm.valid && a1Norm.valid) {
+      htLamH = 0.65 * (lamH * 0.44) + 0.35 * ((h1Norm.gf + a1Norm.ga) / 2);
+      htLamA = 0.65 * (lamA * 0.44) + 0.35 * ((a1Norm.gf + h1Norm.ga) / 2);
     }
     htLamH *= (1 + tempoAdj) * htBenchMultH;
     htLamA *= (1 + tempoAdj) * htBenchMultA;
@@ -862,7 +930,9 @@
       extDevig: extDevig,
       npxgUsed: npUI,
       peerConfig: pt,
-      decayedH2H: decayedH2H
+      decayedH2H: decayedH2H,
+      htAutoNormalized: htAutoNormalized,
+      injOverlapGuarded: injOverlapGuarded
     };
   }
 
@@ -1738,6 +1808,12 @@
       htCandidates, { isRefOnly: htIsRefOnly }, lam.npxgUsed, lam.peerConfig,
       lam.decayedH2H, oddsMech, params.contextFactors
     );
+    if (lam.htAutoNormalized) {
+      verdict.globalWarnings.push("🛡️ 上半場場均自動換算：偵測到 JSON 嘅 firstHalf.gf/ga 疑似填入全季總入失球，系統已自動換算為場均數以防上半場 λ 爆表。");
+    }
+    if (lam.injOverlapGuarded) {
+      verdict.globalWarnings.push("🛡️ 防重複扣傷停修正：absentPlayers 已大幅扣除主力攻力，系統已自動削弱 homeAdvantageAnalysis 內嘅重疊負數修正以防 λ 與凱利注碼失真。");
+    }
     var matchScript = generateMatchScript(m, pH, pD, pA, lam.lambdaH, lam.lambdaA, scores[0], pBtts, pO25, htFt, oddsMech);
 
     return {
@@ -1772,6 +1848,7 @@
     parseLineInput: parseLineInput,
     formatAhLabel: formatAhLabel,
     parseScoreStr: parseScoreStr,
+    normalizeFirstHalfPair: normalizeFirstHalfPair,
     getTeamNpxgMeta: getTeamNpxgMeta,
     detectPlayerRole: detectPlayerRole,
     detectReplacementGrade: detectReplacementGrade,
