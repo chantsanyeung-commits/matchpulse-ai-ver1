@@ -163,7 +163,7 @@
             <div class="card-header" style="margin-bottom:0;">
               <div>
                 <h2 class="card-title" style="font-size:17px;">📅 每日球賽名單與預測中心</h2>
-                <p class="card-subtitle">涵蓋英超、意甲、西甲、德甲、法甲、歐聯及歐霸 · 點擊任何一場即睇快取分析或按需即時跑 AI</p>
+                <p class="card-subtitle">涵蓋香港馬會常開盤 30 大聯賽與盃賽（歐洲主流 · 次級油水盤 · 本土盃賽 · 亞美盤）· 點擊任何一場即睇分析</p>
               </div>
               <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
                 <span id="lobbyModeBadge" class="pill pill-amber">🟡 本機示範模式</span>
@@ -175,14 +175,17 @@
             <!-- Date Shortcut Strip -->
             <div id="lobbyDateStrip" class="date-strip"></div>
 
-            <!-- 7-League Filter Pills + Hide Finished Toggle -->
+            <!-- 4 HKJC Tier Filter Bar + Hide Finished Toggle -->
             <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
-              <div id="lobbyLeagueFilters" class="league-filter-row" style="flex:1;"></div>
+              <div id="lobbyTierFilters" class="league-filter-row" style="flex:1;"></div>
               <label class="check-row" style="padding:5px 11px;border-radius:999px;border:1px solid var(--border-med);background:rgba(15,23,42,0.85);font-size:11.5px;white-space:nowrap;">
                 <input id="lobbyHideFinished" type="checkbox" checked onchange="AppUI.toggleHideFinished(this.checked)" />
                 <span>只顯示未開波（隱藏已完場）</span>
               </label>
             </div>
+
+            <!-- Dynamic Sub-League Pills for Active Tier -->
+            <div id="lobbyLeagueFilters" class="league-filter-row"></div>
 
             <!-- Off-Field Factor Sniper Screener Action Bar -->
             <div class="sniper-bar">

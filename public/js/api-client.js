@@ -129,12 +129,13 @@
     clientState.authenticated = false;
   }
 
-  function getFixtures(dateStr, leagueCode) {
+  function getFixtures(dateStr, leagueCode, tierCode) {
     var targetDate = dateStr || getTodayHktStr();
     var lg = (leagueCode || "ALL").toUpperCase();
+    var tier = (tierCode || "ALL").toUpperCase();
 
     if (clientState.mode === "cloud") {
-      return apiFetch("/api/fixtures?date=" + encodeURIComponent(targetDate) + "&league=" + encodeURIComponent(lg));
+      return apiFetch("/api/fixtures?date=" + encodeURIComponent(targetDate) + "&league=" + encodeURIComponent(lg) + "&tier=" + encodeURIComponent(tier));
     }
 
     // Local Demo Mode: build schedule from DEMO_DAILY_SCHEDULE + locally saved analyses
@@ -254,14 +255,15 @@
     });
   }
 
-  function screenDay(dateStr, leagueCode, scope) {
+  function screenDay(dateStr, leagueCode, scope, tierCode) {
     var targetDate = dateStr || getTodayHktStr();
     var lg = (leagueCode || "ALL").toUpperCase();
+    var tier = (tierCode || "ALL").toUpperCase();
     var sc = scope === "day" ? "day" : "next48h";
     if (clientState.mode === "cloud") {
       return apiFetch("/api/screen-day", {
         method: "POST",
-        body: { date: targetDate, league: lg, scope: sc }
+        body: { date: targetDate, league: lg, tier: tier, scope: sc }
       });
     }
     // Local Demo preview of Off-Field Sniper Screener

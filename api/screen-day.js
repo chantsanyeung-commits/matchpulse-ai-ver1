@@ -7,7 +7,7 @@
    ========================================================================== */
 import { sendJson, requirePrivateAccess, readJsonBody } from "./_lib/auth.js";
 import { isSupabaseConfigured, sbSelect } from "./_lib/supabase.js";
-import { getTodayHktStr, shiftDateStr } from "./_lib/leagues.js";
+import { buildLeagueFilterQuery, getTodayHktStr, shiftDateStr } from "./_lib/leagues.js";
 
 function extractJsonObject(rawText) {
   let s = String(rawText || "").trim();
@@ -155,12 +155,10 @@ export default async function handler(req, res) {
     const baseDate = /^\d{4}-\d{2}-\d{2}$/.test(String(body.date || "")) ? String(body.date) : todayHkt;
     const scope = body.scope === "day" ? "day" : "next48h";
     const league = String(body.league || "ALL").toUpperCase();
+    const tier = String(body.tier || "ALL").toUpperCase();
 
     const endDate = scope === "next48h" ? shiftDateStr(baseDate, 1) : baseDate;
-    let query = `match_date=gte.${encodeURIComponent(baseDate)}&match_date=lte.${encodeURIComponent(endDate)}&order=kickoff_utc.asc&limit=80`;
-    if (league && league !== "ALL") {
-      query += `&league_code=eq.${encodeURIComponent(league)}`;
-    }
+    const query = `match_date=gte.${encodeURIComponent(baseDate)}&match_date=lte.${encodeURIComponent(endDate)}${buildLeagueFilterQuery(league, tier)}&order=kickoff_utc.asc&limit=160`;
 
     const rows = (await sbSelect("fixtures", query)) || [];
     const nowMs = Date.now();

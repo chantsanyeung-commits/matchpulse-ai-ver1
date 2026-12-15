@@ -8,15 +8,50 @@
   var P = global.MatchPrompts;
   var API = global.ApiClient;
 
+  var TIERS_UI = [
+    { id: "ALL",           label: "🌐 全部馬會賽事 (30)" },
+    { id: "EU_TOP",        label: "⭐ 歐洲主流＋歐戰 (8)" },
+    { id: "EU_VALUE",      label: "💎 歐洲次級油水 (10)" },
+    { id: "EU_CUPS",       label: "🏆 歐洲盃賽 (5)" },
+    { id: "ASIA_AMERICAS", label: "🌏 亞美馬會盤 (7)" }
+  ];
+
   var LEAGUES_UI = [
-    { code: "ALL", label: "全部賽事" },
-    { code: "PL",  label: "🏴󠁧󠁢󠁥󠁮󠁧󠁿 英超" },
-    { code: "SA",  label: "🇮🇹 意甲" },
-    { code: "PD",  label: "🇪🇸 西甲" },
-    { code: "BL1", label: "🇩🇪 德甲" },
-    { code: "FL1", label: "🇫🇷 法甲" },
-    { code: "CL",  label: "⭐ 歐聯" },
-    { code: "EL",  label: "🟠 歐霸" }
+    { code: "ALL",  tier: "ALL",           label: "本板塊全部" },
+    // EU_TOP (8)
+    { code: "PL",   tier: "EU_TOP",        label: "🏴󠁧󠁢󠁥󠁮󠁧󠁿 英超" },
+    { code: "SA",   tier: "EU_TOP",        label: "🇮🇹 意甲" },
+    { code: "PD",   tier: "EU_TOP",        label: "🇪🇸 西甲" },
+    { code: "BL1",  tier: "EU_TOP",        label: "🇩🇪 德甲" },
+    { code: "FL1",  tier: "EU_TOP",        label: "🇫🇷 法甲" },
+    { code: "CL",   tier: "EU_TOP",        label: "⭐ 歐聯" },
+    { code: "EL",   tier: "EU_TOP",        label: "🟠 歐霸" },
+    { code: "UECL", tier: "EU_TOP",        label: "🟢 歐協聯" },
+    // EU_VALUE (10)
+    { code: "ELC",  tier: "EU_VALUE",      label: "🏴󠁧󠁢󠁥󠁮󠁧󠁿 英冠" },
+    { code: "ELO",  tier: "EU_VALUE",      label: "🏴󠁧󠁢󠁥󠁮󠁧󠁿 英甲" },
+    { code: "DED",  tier: "EU_VALUE",      label: "🇳🇱 荷甲" },
+    { code: "PPL",  tier: "EU_VALUE",      label: "🇵🇹 葡超" },
+    { code: "BPL",  tier: "EU_VALUE",      label: "🇧🇪 比甲" },
+    { code: "TSL",  tier: "EU_VALUE",      label: "🇹🇷 土超" },
+    { code: "SPL",  tier: "EU_VALUE",      label: "🏴󠁧󠁢󠁳󠁣󠁴󠁿 蘇超" },
+    { code: "BL2",  tier: "EU_VALUE",      label: "🇩🇪 德乙" },
+    { code: "SD",   tier: "EU_VALUE",      label: "🇪🇸 西乙" },
+    { code: "SB",   tier: "EU_VALUE",      label: "🇮🇹 意乙" },
+    // EU_CUPS (5)
+    { code: "FAC",  tier: "EU_CUPS",       label: "🏆 足總盃" },
+    { code: "EFLC", tier: "EU_CUPS",       label: "🏆 英聯盃" },
+    { code: "CIT",  tier: "EU_CUPS",       label: "🏆 意盃" },
+    { code: "CDR",  tier: "EU_CUPS",       label: "🏆 國王盃" },
+    { code: "DFB",  tier: "EU_CUPS",       label: "🏆 德國盃" },
+    // ASIA_AMERICAS (7)
+    { code: "J1",   tier: "ASIA_AMERICAS", label: "🇯🇵 日職" },
+    { code: "ALEA", tier: "ASIA_AMERICAS", label: "🇦🇺 澳職" },
+    { code: "SAU",  tier: "ASIA_AMERICAS", label: "🇸🇦 沙職" },
+    { code: "MLS",  tier: "ASIA_AMERICAS", label: "🇺🇸 美職" },
+    { code: "LMX",  tier: "ASIA_AMERICAS", label: "🇲🇽 墨超" },
+    { code: "BSA",  tier: "ASIA_AMERICAS", label: "🇧🇷 巴甲" },
+    { code: "ARG",  tier: "ASIA_AMERICAS", label: "🇦🇷 阿甲" }
   ];
 
   var state = {
@@ -27,6 +62,7 @@
     scoreDisplayMode: "matrix",
     selectedScore: null,
     lobbyDate: API.getTodayHktStr(),
+    lobbyTier: "ALL",
     lobbyLeague: "ALL",
     lobbyFixtures: [],
     lobbyDateCounts: {},
@@ -175,7 +211,7 @@
     toggleSidebar(false);
     if (view === "lobby") {
       $("topMatchName").textContent = "📅 每日賽程大廳";
-      $("topMatchSub").textContent = "歐洲五大聯賽 · 歐聯 · 歐霸 ｜ " + state.lobbyDate;
+      $("topMatchSub").textContent = "香港馬會 30 大聯賽與盃賽 · 場外因素狙擊 ｜ " + state.lobbyDate;
       loadLobbyFixtures();
     } else if (state.currentMatch) {
       $("topMatchName").textContent = state.currentMatch.homeTeam + " VS " + state.currentMatch.awayTeam;
@@ -270,9 +306,31 @@
   }
 
   function renderLobbyLeagueFilters() {
-    $("lobbyLeagueFilters").innerHTML = LEAGUES_UI.map(function (lg) {
+    if ($("lobbyTierFilters")) {
+      $("lobbyTierFilters").innerHTML = TIERS_UI.map(function (t) {
+        var active = state.lobbyTier === t.id;
+        return '<button type="button" class="league-pill' + (active ? " active" : "") + '" style="font-weight:800;" onclick="AppUI.selectLobbyTier(\'' + t.id + '\')">' + t.label + "</button>";
+      }).join("");
+    }
+
+    // Build compact Sub-League pills:
+    // - If a specific Tier is selected: show ALL leagues in that Tier.
+    // - If Tier is ALL: show EU_TOP core + any league that actually has fixtures on the selected date!
+    var activeCodesToday = {};
+    (state.lobbyFixtures || []).forEach(function (f) {
+      if (f && f.league_code) activeCodesToday[f.league_code] = (activeCodesToday[f.league_code] || 0) + 1;
+    });
+
+    var subList = LEAGUES_UI.filter(function (lg) {
+      if (lg.code === "ALL") return true;
+      if (state.lobbyTier !== "ALL") return lg.tier === state.lobbyTier;
+      return lg.tier === "EU_TOP" || activeCodesToday[lg.code] > 0 || lg.code === state.lobbyLeague;
+    });
+
+    $("lobbyLeagueFilters").innerHTML = subList.map(function (lg) {
       var active = state.lobbyLeague === lg.code;
-      return '<button type="button" class="league-pill' + (active ? " active" : "") + '" onclick="AppUI.selectLobbyLeague(\'' + lg.code + '\')">' + lg.label + "</button>";
+      var cnt = lg.code !== "ALL" && activeCodesToday[lg.code] ? (" (" + activeCodesToday[lg.code] + ")") : "";
+      return '<button type="button" class="league-pill' + (active ? " active" : "") + '" onclick="AppUI.selectLobbyLeague(\'' + lg.code + '\')">' + lg.label + cnt + "</button>";
     }).join("");
   }
 
@@ -295,14 +353,14 @@
     renderLobbyFixtures();
   }
 
-  function getScreenerCacheKey(dateStr, league, scope) {
-    return [dateStr || "", league || "ALL", scope || "next48h"].join("|");
+  function getScreenerCacheKey(dateStr, tier, league, scope) {
+    return [dateStr || "", tier || "ALL", league || "ALL", scope || "next48h"].join("|");
   }
 
-  function loadCachedScreener(dateStr, league, scope) {
+  function loadCachedScreener(dateStr, tier, league, scope) {
     try {
       var map = JSON.parse(localStorage.getItem(SCREENER_CACHE_KEY) || "{}");
-      var hit = map[getScreenerCacheKey(dateStr, league, scope)];
+      var hit = map[getScreenerCacheKey(dateStr, tier, league, scope)];
       if (hit && hit.screenedAt && (Date.now() - new Date(hit.screenedAt).getTime()) < 3 * 3600 * 1000) {
         return hit;
       }
@@ -310,10 +368,10 @@
     return null;
   }
 
-  function saveCachedScreener(dateStr, league, scope, res) {
+  function saveCachedScreener(dateStr, tier, league, scope, res) {
     try {
       var map = JSON.parse(localStorage.getItem(SCREENER_CACHE_KEY) || "{}");
-      map[getScreenerCacheKey(dateStr, league, scope)] = res;
+      map[getScreenerCacheKey(dateStr, tier, league, scope)] = res;
       localStorage.setItem(SCREENER_CACHE_KEY, JSON.stringify(map));
     } catch (e) {}
   }
@@ -410,12 +468,12 @@
     if (btn) { btn.disabled = true; btn.textContent = "⏳ 掃描中..."; }
     if (banner) banner.classList.remove("hidden");
 
-    API.screenDay(state.lobbyDate, state.lobbyLeague, scope)
+    API.screenDay(state.lobbyDate, state.lobbyLeague, scope, state.lobbyTier)
       .then(function (res) {
         if (btn) { btn.disabled = false; btn.textContent = "🎯 一鍵 AI 掃描 Top 3 重心"; }
         if (banner) banner.classList.add("hidden");
         state.screenerResult = res;
-        if (!res.localDemo) saveCachedScreener(state.lobbyDate, state.lobbyLeague, scope, res);
+        if (!res.localDemo) saveCachedScreener(state.lobbyDate, state.lobbyTier, state.lobbyLeague, scope, res);
         renderScreenerPanel(res);
         showToast(res.topPicks && res.topPicks.length
           ? ("🎯 已從 " + res.screenedCount + " 場未開波比賽中鎖定 " + res.topPicks.length + " 場場外因素重心！")
@@ -430,7 +488,9 @@
 
   function copyOffFieldScreenerPrompt() {
     var list = (state.lobbyFixtures || []).filter(function (f) { return !isFixtureEnded(f); });
-    var scopeLabel = state.lobbyDate + " (" + (state.lobbyLeague === "ALL" ? "五大聯賽＋歐戰" : state.lobbyLeague) + " · 未開波)";
+    var tierObj = TIERS_UI.find(function (t) { return t.id === state.lobbyTier; });
+    var tierTxt = tierObj ? tierObj.label : "全部馬會賽事";
+    var scopeLabel = state.lobbyDate + " (" + (state.lobbyLeague === "ALL" ? tierTxt : state.lobbyLeague) + " · 未開波)";
     var txt = P.buildOffFieldScreenerPrompt(list, scopeLabel);
     copyTextSafe(txt, "📋 已複製「場外因素重心海選指令」（含 " + list.length + " 場未開波名單）！貼去 Gemini 即可！");
   }
@@ -538,11 +598,12 @@
 
   function loadLobbyFixtures() {
     renderLobbyLeagueFilters();
-    API.getFixtures(state.lobbyDate, state.lobbyLeague)
+    API.getFixtures(state.lobbyDate, state.lobbyLeague, state.lobbyTier)
       .then(function (data) {
         state.lobbyFixtures = data.fixtures || [];
         state.lobbyDateCounts = data.dateCounts || {};
         renderLobbyDateStrip();
+        renderLobbyLeagueFilters();
         renderLobbyFixtures();
 
         // Auto-sync once automatically when cloud database is brand-new & completely empty
@@ -551,7 +612,7 @@
         }, 0);
         if (data.mode === "cloud" && totalAcrossWindow === 0 && !state.autoSyncedOnce) {
           state.autoSyncedOnce = true;
-          showToast("🔄 首次偵測到資料庫未有賽程，正自動同步未來 7 日球賽名單...", false);
+          showToast("🔄 首次偵測到資料庫未有賽程，正自動同步未來 7 日馬會 30 大聯賽名單...", false);
           syncCloudFixtures();
         }
       })
@@ -566,7 +627,17 @@
     state.lobbyHideFinished = (dateStr >= today);
     if ($("lobbyHideFinished")) $("lobbyHideFinished").checked = state.lobbyHideFinished;
     var scopeEl = $("screenerScopeSelect");
-    var cached = loadCachedScreener(state.lobbyDate, state.lobbyLeague, scopeEl ? scopeEl.value : "next48h");
+    var cached = loadCachedScreener(state.lobbyDate, state.lobbyTier, state.lobbyLeague, scopeEl ? scopeEl.value : "next48h");
+    state.screenerResult = cached;
+    renderScreenerPanel(cached);
+    loadLobbyFixtures();
+  }
+
+  function selectLobbyTier(tierId) {
+    state.lobbyTier = tierId || "ALL";
+    state.lobbyLeague = "ALL";
+    var scopeEl = $("screenerScopeSelect");
+    var cached = loadCachedScreener(state.lobbyDate, state.lobbyTier, state.lobbyLeague, scopeEl ? scopeEl.value : "next48h");
     state.screenerResult = cached;
     renderScreenerPanel(cached);
     loadLobbyFixtures();
@@ -575,7 +646,7 @@
   function selectLobbyLeague(code) {
     state.lobbyLeague = code || "ALL";
     var scopeEl = $("screenerScopeSelect");
-    var cached = loadCachedScreener(state.lobbyDate, state.lobbyLeague, scopeEl ? scopeEl.value : "next48h");
+    var cached = loadCachedScreener(state.lobbyDate, state.lobbyTier, state.lobbyLeague, scopeEl ? scopeEl.value : "next48h");
     state.screenerResult = cached;
     renderScreenerPanel(cached);
     loadLobbyFixtures();
@@ -595,7 +666,7 @@
           showToast("⚠️ 同步完成但未來 7 日暫抓到 0 場（來源：" + ((res.sourcesUsed || []).join(", ") || "無") + "）", true);
           loadLobbyFixtures();
         } else {
-          showToast("✅ 已同步 " + res.syncedCount + " 場未來 7 日五大聯賽＋歐聯／歐霸賽程！", false);
+          showToast("✅ 已同步 " + res.syncedCount + " 場未來 7 日香港馬會 30 大聯賽與盃賽賽程！", false);
           loadLobbyFixtures();
         }
       })
@@ -1646,7 +1717,7 @@
     toggleSidebar: toggleSidebar, switchView: switchView,
     switchStudioTab: switchStudioTab, switchAnalyticsTab: switchAnalyticsTab,
     switchSetupTab: switchSetupTab, switchScoreDisplay: switchScoreDisplay,
-    selectLobbyDate: selectLobbyDate, selectLobbyLeague: selectLobbyLeague,
+    selectLobbyDate: selectLobbyDate, selectLobbyTier: selectLobbyTier, selectLobbyLeague: selectLobbyLeague,
     toggleHideFinished: toggleHideFinished, runOffFieldScreener: runOffFieldScreener,
     copyOffFieldScreenerPrompt: copyOffFieldScreenerPrompt, closeScreenerPanel: closeScreenerPanel,
     syncCloudFixtures: syncCloudFixtures, openFixture: openFixture,
@@ -1684,7 +1755,7 @@
         showLockOverlay(false);
         loadLobbyFixtures();
         var initScopeEl = $("screenerScopeSelect");
-        var initCached = loadCachedScreener(state.lobbyDate, state.lobbyLeague, initScopeEl ? initScopeEl.value : "next48h");
+        var initCached = loadCachedScreener(state.lobbyDate, state.lobbyTier, state.lobbyLeague, initScopeEl ? initScopeEl.value : "next48h");
         if (initCached) {
           state.screenerResult = initCached;
           renderScreenerPanel(initCached);

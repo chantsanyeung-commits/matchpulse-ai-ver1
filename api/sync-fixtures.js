@@ -102,40 +102,45 @@ function mapEspnEvent(leagueObj, ev) {
 }
 
 async function fetchEspnScoreboardParam(slug, dateParam) {
-  const url = `https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/scoreboard?dates=${dateParam}`;
-  const res = await fetch(url, {
-    headers: { "User-Agent": "Mozilla/5.0 (compatible; MatchPulseAI/4.1)" }
-  });
-  if (!res.ok) return [];
-  const json = await res.json();
-  return Array.isArray(json.events) ? json.events : [];
+  const url = `https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/scoreboard?dates=${dateParam}&limit=200`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6500);
+  try {
+    const res = await fetch(url, {
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; MatchPulseAI/4.2)" },
+      signal: controller.signal
+    });
+    if (!res.ok) return { ok: false, events: [] };
+    const json = await res.json();
+    return { ok: true, events: Array.isArray(json.events) ? json.events : [] };
+  } catch {
+    return { ok: false, events: [] };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function fetchEspnLeagueFixtures(leagueObj, dateFrom, dateTo) {
-  // ESPN rejects YYYYMMDD-YYYYMMDD ranges with HTTP 400 on many soccer endpoints.
-  // Fetch reliable monthly YYYYMM first, then fallback to day-by-day YYYYMMDD if empty.
+  // Fetch reliable monthly YYYYMM first (1 call per month).
+  // Only fall back to day-by-day YYYYMMDD if monthly HTTP request actually failed (not if league is cleanly in off-season).
   const months = Array.from(new Set([
     dateFrom.slice(0, 7).replace("-", ""),
     dateTo.slice(0, 7).replace("-", "")
   ]));
 
   let rawEvents = [];
+  let hadMonthlyError = false;
   for (const ym of months) {
-    try {
-      const evs = await fetchEspnScoreboardParam(leagueObj.espnSlug, ym);
-      rawEvents.push(...evs);
-    } catch {
-      // ignore and allow fallback
-    }
+    const r = await fetchEspnScoreboardParam(leagueObj.espnSlug, ym);
+    if (r.ok) rawEvents.push(...r.events);
+    else hadMonthlyError = true;
   }
 
-  // Filter monthly events to [dateFrom, dateTo] in HKT
   let mapped = rawEvents
     .map((ev) => mapEspnEvent(leagueObj, ev))
     .filter((r) => r.match_date >= dateFrom && r.match_date <= dateTo);
 
-  // Fallback: day-by-day YYYYMMDD across dateFrom..dateTo if monthly returned nothing
-  if (mapped.length === 0) {
+  if (mapped.length === 0 && hadMonthlyError) {
     const days = [];
     for (let d = 0; d <= 8; d++) {
       const ds = shiftDateStr(dateFrom, d);
@@ -147,8 +152,8 @@ async function fetchEspnLeagueFixtures(leagueObj, dateFrom, dateTo) {
     );
     const seen = new Set();
     for (const r of dayResults) {
-      if (r.status === "fulfilled") {
-        for (const ev of r.value) {
+      if (r.status === "fulfilled" && r.value && r.value.ok) {
+        for (const ev of r.value.events) {
           if (seen.has(ev.id)) continue;
           seen.add(ev.id);
           const row = mapEspnEvent(leagueObj, ev);
@@ -161,6 +166,16 @@ async function fetchEspnLeagueFixtures(leagueObj, dateFrom, dateTo) {
   }
 
   return mapped;
+}
+
+async function runInBatches(items, batchSize, worker) {
+  const out = [];
+  for (let i = 0; i < items.length; i += batchSize) {
+    const slice = items.slice(i, i + batchSize);
+    const settled = await Promise.allSettled(slice.map(worker));
+    out.push(...settled);
+  }
+  return out;
 }
 
 async function fetchExternalOddsMap(leaguesToFetch) {
@@ -238,14 +253,12 @@ export default async function handler(req, res) {
       }
     }
 
-    // 2. ESPN Public Scoreboard: Always fetch Europa League (EL), and fetch remaining leagues if football-data wasn't used
+    // 2. ESPN Public Scoreboard: Fetch all 30 HKJC competitions in controlled batches of 10
     const espnTargets = fdRows
       ? TARGET_LEAGUES.filter((l) => !l.fdCode)
       : TARGET_LEAGUES;
 
-    const espnResults = await Promise.allSettled(
-      espnTargets.map((lg) => fetchEspnLeagueFixtures(lg, dateFrom, dateTo))
-    );
+    const espnResults = await runInBatches(espnTargets, 10, (lg) => fetchEspnLeagueFixtures(lg, dateFrom, dateTo));
     let espnCount = 0;
     for (const r of espnResults) {
       if (r.status === "fulfilled" && Array.isArray(r.value)) {
@@ -255,8 +268,8 @@ export default async function handler(req, res) {
     }
     if (espnCount > 0 || !fdRows) sourcesUsed.push("espn-public");
 
-    // 3. Optional Odds API enrichment
-    const oddsMap = await fetchExternalOddsMap(TARGET_LEAGUES);
+    // 3. Optional Odds API enrichment (limit to top-tier + active leagues if key is configured)
+    const oddsMap = await fetchExternalOddsMap(TARGET_LEAGUES.slice(0, 12));
     if (Object.keys(oddsMap).length > 0) {
       sourcesUsed.push("the-odds-api");
       for (const row of allRows) {
@@ -267,13 +280,15 @@ export default async function handler(req, res) {
       }
     }
 
-    // Deduplicate by id before upserting
+    // Deduplicate by id before chunked upserting
     const dedup = new Map();
     for (const r of allRows) dedup.set(r.id, r);
     const uniqueRows = Array.from(dedup.values());
 
     if (uniqueRows.length > 0) {
-      await sbUpsert("fixtures", uniqueRows, "id");
+      for (let i = 0; i < uniqueRows.length; i += 150) {
+        await sbUpsert("fixtures", uniqueRows.slice(i, i + 150), "id");
+      }
     }
 
     const byLeague = {};
