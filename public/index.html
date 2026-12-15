@@ -175,9 +175,49 @@
             <!-- Date Shortcut Strip -->
             <div id="lobbyDateStrip" class="date-strip"></div>
 
-            <!-- 7-League Filter Pills -->
-            <div id="lobbyLeagueFilters" class="league-filter-row"></div>
+            <!-- 7-League Filter Pills + Hide Finished Toggle -->
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
+              <div id="lobbyLeagueFilters" class="league-filter-row" style="flex:1;"></div>
+              <label class="check-row" style="padding:5px 11px;border-radius:999px;border:1px solid var(--border-med);background:rgba(15,23,42,0.85);font-size:11.5px;white-space:nowrap;">
+                <input id="lobbyHideFinished" type="checkbox" checked onchange="AppUI.toggleHideFinished(this.checked)" />
+                <span>只顯示未開波（隱藏已完場）</span>
+              </label>
+            </div>
+
+            <!-- Off-Field Factor Sniper Screener Action Bar -->
+            <div class="sniper-bar">
+              <div style="display:flex;flex-direction:column;gap:2px;min-width:220px;flex:1;">
+                <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+                  <strong style="font-size:13px;color:var(--emerald);">🎯 場外因素重心狙擊篩選器 (Off-Field Sniper)</strong>
+                  <span class="pill pill-violet" style="font-size:10px;">傷停斷崖 · 歐戰體能債 · 戰意差 · 動盪 · 聰明錢</span>
+                </div>
+                <span style="font-size:11.5px;color:var(--text-muted);">自動踢走五五波與已完場比賽，從未開波五大聯賽中鎖定場外因素最多、投注方向最明確嘅 Top 3 重心！</span>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+                <select id="screenerScopeSelect" class="select" style="width:auto;min-width:175px;padding:7px 10px;font-size:12px;">
+                  <option value="next48h" selected>📅 今＋明未開波 (48小時)</option>
+                  <option value="day">📆 只篩目前所選日期</option>
+                </select>
+                <button id="btnRunScreener" type="button" class="btn btn-primary" onclick="AppUI.runOffFieldScreener()">🎯 一鍵 AI 掃描 Top 3 重心</button>
+                <button type="button" class="btn btn-indigo btn-sm" onclick="AppUI.copyOffFieldScreenerPrompt()">📋 複製海選指令</button>
+              </div>
+            </div>
           </div>
+
+          <!-- Screener Progress Banner -->
+          <div id="screenerProgressBanner" class="card hidden" style="border-color:var(--emerald-border);display:flex;align-items:center;gap:14px;">
+            <span class="spinner" style="width:22px;height:22px;"></span>
+            <div>
+              <div style="font-size:13px;font-weight:800;color:var(--emerald);">🎯 正在聯網掃描五大聯賽場外因素（門將／防線傷停、歐戰體能債、戰意、換帥動盪、異動盤口）...</div>
+              <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">只需要 1 次 Gemini 搜尋（約 15–25 秒），自動過濾五五波並鎖定 Top 3 高信心重心</div>
+            </div>
+          </div>
+
+          <!-- Off-Field Sniper Screener Results Panel -->
+          <div id="lobbyScreenerPanel" class="hidden"></div>
+
+          <!-- Hidden Finished Notice Strip -->
+          <div id="lobbyHiddenNotice" class="hidden" style="font-size:11.5px;color:var(--text-muted);display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 4px;"></div>
 
           <!-- Grouped Fixture Cards Container -->
           <div id="lobbyFixturesContainer" style="display:flex;flex-direction:column;gap:16px;"></div>

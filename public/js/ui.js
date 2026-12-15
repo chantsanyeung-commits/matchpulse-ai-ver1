@@ -30,6 +30,8 @@
     lobbyLeague: "ALL",
     lobbyFixtures: [],
     lobbyDateCounts: {},
+    lobbyHideFinished: true,
+    screenerResult: null,
     autoSyncedOnce: false,
     activeFixture: null,         // Currently selected fixture row from Lobby
     activeFixtureAnalyzed: true,
@@ -274,9 +276,185 @@
     }).join("");
   }
 
+  var SCREENER_CACHE_KEY = "matchpulse_screener_cache_v1";
+
+  function isFixtureEnded(f) {
+    if (!f) return false;
+    if (f.status === "FINISHED") return true;
+    if (f.status === "LIVE") return false;
+    if (f.kickoff_utc) {
+      var kMs = new Date(f.kickoff_utc).getTime();
+      if (Number.isFinite(kMs) && kMs < Date.now() - 2 * 3600 * 1000) return true;
+    }
+    return false;
+  }
+
+  function toggleHideFinished(checked) {
+    state.lobbyHideFinished = Boolean(checked);
+    if ($("lobbyHideFinished")) $("lobbyHideFinished").checked = state.lobbyHideFinished;
+    renderLobbyFixtures();
+  }
+
+  function getScreenerCacheKey(dateStr, league, scope) {
+    return [dateStr || "", league || "ALL", scope || "next48h"].join("|");
+  }
+
+  function loadCachedScreener(dateStr, league, scope) {
+    try {
+      var map = JSON.parse(localStorage.getItem(SCREENER_CACHE_KEY) || "{}");
+      var hit = map[getScreenerCacheKey(dateStr, league, scope)];
+      if (hit && hit.screenedAt && (Date.now() - new Date(hit.screenedAt).getTime()) < 3 * 3600 * 1000) {
+        return hit;
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function saveCachedScreener(dateStr, league, scope, res) {
+    try {
+      var map = JSON.parse(localStorage.getItem(SCREENER_CACHE_KEY) || "{}");
+      map[getScreenerCacheKey(dateStr, league, scope)] = res;
+      localStorage.setItem(SCREENER_CACHE_KEY, JSON.stringify(map));
+    } catch (e) {}
+  }
+
+  function factorIcon(type) {
+    var map = {
+      injury: "🚑",
+      fatigue: "⚡",
+      motivation: "🔥",
+      chaos: "🌪️",
+      weather: "🌧️",
+      odds: "💰"
+    };
+    return map[String(type || "").toLowerCase()] || "📌";
+  }
+
+  function renderScreenerPanel(res) {
+    var box = $("lobbyScreenerPanel");
+    if (!box) return;
+    if (!res) {
+      box.classList.add("hidden");
+      box.innerHTML = "";
+      return;
+    }
+
+    var picks = res.topPicks || [];
+    var avoids = res.avoidList || [];
+    var picksHtml = picks.length
+      ? '<div class="sniper-grid">' + picks.map(function (p, idx) {
+          var gCls = p.grade === "S" ? " grade-S" : "";
+          var gradePill = p.grade === "S" ? "pill-emerald" : (p.grade === "A" ? "pill-cyan" : "pill-amber");
+          var factorsHtml = (p.offFieldFactors || []).map(function (fc) {
+            return '<div class="factor-chip">' + factorIcon(fc.type) + " <strong>" + E.esc(fc.label || "場外因素") + "：</strong>" + E.esc(fc.detail || "") + "</div>";
+          }).join("");
+          var kickoffTxt = p.kickoffUtc ? formatKickoffHkt(p.kickoffUtc) : (p.matchDate || "");
+          var openBtn = p.fixtureId
+            ? '<button type="button" class="btn btn-primary btn-sm" style="width:100%;justify-content:center;margin-top:auto;" onclick="AppUI.openFixture(\'' + E.esc(p.fixtureId) + '\')">⚡ 進入此場做 v3.8 深度精算 →</button>'
+            : "";
+
+          return '<div class="sniper-card' + gCls + '">' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">' +
+              '<span class="pill ' + gradePill + ' mono" style="font-size:10.5px;">#' + (idx + 1) + " · " + E.esc(p.grade || "A") + " 級 · " + E.safeNum(p.offFieldScore, 80) + "分</span>" +
+              '<span class="pill pill-violet" style="font-size:10px;">🔥 ' + E.safeNum(p.factorCount, (p.offFieldFactors || []).length) + " 項場外共振</span>" +
+            "</div>" +
+            '<div>' +
+              '<div style="font-size:11px;color:var(--text-muted);">' + E.esc(p.league || "") + " · " + E.esc(p.matchDate || "") + (kickoffTxt ? (" " + E.esc(kickoffTxt)) : "") + "</div>" +
+              '<div style="font-size:15.5px;font-weight:900;color:#fff;margin-top:2px;">' + E.esc(p.homeTeam) + " vs " + E.esc(p.awayTeam) + "</div>" +
+            "</div>" +
+            '<div class="sniper-direction-box">🎯 明確方向：' + E.esc(p.suggestedDirection || "--") + ' <span class="pill" style="font-size:9.5px;margin-left:4px;">' + E.esc(p.suggestedTrack || "") + "</span></div>" +
+            '<div class="factor-list">' + factorsHtml + "</div>" +
+            '<div style="font-size:11.5px;color:#e2e8f0;line-height:1.45;">💡 ' + E.esc(p.oneLineVerdict || "") + "</div>" +
+            '<div style="font-size:11px;color:var(--amber);">⚠️ ' + E.esc(p.caution || "") + "</div>" +
+            openBtn +
+          "</div>";
+        }).join("") + "</div>"
+      : '<div class="card-subtle" style="text-align:center;padding:18px;font-size:12.5px;color:var(--amber);">🚫 今輪未偵測到足夠強大嘅單邊場外錯價賽事，寧缺毋濫，建議觀望！</div>';
+
+    var avoidHtml = avoids.length
+      ? '<div class="card-subtle" style="display:flex;flex-direction:column;gap:6px;"><strong style="font-size:11.5px;color:var(--rose);">🚫 已自動踢走嘅五五波／高風險場次（建議唔好掂）</strong><div style="display:flex;flex-wrap:wrap;gap:6px;">' +
+        avoids.map(function (a) {
+          return '<span class="pill pill-rose" style="font-size:10.5px;">' + E.esc(a.match || "--") + "：" + E.esc(a.reason || "") + "</span>";
+        }).join("") + "</div></div>"
+      : "";
+
+    box.innerHTML =
+      '<div class="sniper-panel">' +
+        '<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">' +
+          '<div>' +
+            '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+              '<strong style="font-size:15px;color:#fff;">🏆 場外因素重心狙擊榜（' + E.esc(res.dateRange || state.lobbyDate) + "）</strong>" +
+              '<span class="pill pill-emerald mono" style="font-size:10.5px;">已掃描 ' + E.safeNum(res.screenedCount, 0) + " 場未開波</span>" +
+              (res.modelUsed ? '<span class="pill" style="font-size:10px;">' + E.esc(res.modelUsed) + "</span>" : "") +
+            "</div>" +
+            '<div style="font-size:12px;color:var(--text-secondary);margin-top:4px;">' + E.esc(res.marketSummary || "") + "</div>" +
+          "</div>" +
+          '<button type="button" class="btn btn-ghost btn-sm" onclick="AppUI.closeScreenerPanel()">✕ 收起</button>' +
+        "</div>" +
+        picksHtml +
+        avoidHtml +
+      "</div>";
+    box.classList.remove("hidden");
+  }
+
+  function closeScreenerPanel() {
+    state.screenerResult = null;
+    renderScreenerPanel(null);
+  }
+
+  function runOffFieldScreener() {
+    var scopeEl = $("screenerScopeSelect");
+    var scope = scopeEl ? scopeEl.value : "next48h";
+    var btn = $("btnRunScreener");
+    var banner = $("screenerProgressBanner");
+    if (btn) { btn.disabled = true; btn.textContent = "⏳ 掃描中..."; }
+    if (banner) banner.classList.remove("hidden");
+
+    API.screenDay(state.lobbyDate, state.lobbyLeague, scope)
+      .then(function (res) {
+        if (btn) { btn.disabled = false; btn.textContent = "🎯 一鍵 AI 掃描 Top 3 重心"; }
+        if (banner) banner.classList.add("hidden");
+        state.screenerResult = res;
+        if (!res.localDemo) saveCachedScreener(state.lobbyDate, state.lobbyLeague, scope, res);
+        renderScreenerPanel(res);
+        showToast(res.topPicks && res.topPicks.length
+          ? ("🎯 已從 " + res.screenedCount + " 場未開波比賽中鎖定 " + res.topPicks.length + " 場場外因素重心！")
+          : "ℹ️ 掃描完成：暫無符合高強度場外錯價條件嘅場次。", false);
+      })
+      .catch(function (err) {
+        if (btn) { btn.disabled = false; btn.textContent = "🎯 一鍵 AI 掃描 Top 3 重心"; }
+        if (banner) banner.classList.add("hidden");
+        handleApiError(err);
+      });
+  }
+
+  function copyOffFieldScreenerPrompt() {
+    var list = (state.lobbyFixtures || []).filter(function (f) { return !isFixtureEnded(f); });
+    var scopeLabel = state.lobbyDate + " (" + (state.lobbyLeague === "ALL" ? "五大聯賽＋歐戰" : state.lobbyLeague) + " · 未開波)";
+    var txt = P.buildOffFieldScreenerPrompt(list, scopeLabel);
+    copyTextSafe(txt, "📋 已複製「場外因素重心海選指令」（含 " + list.length + " 場未開波名單）！貼去 Gemini 即可！");
+  }
+
   function renderLobbyFixtures() {
-    var list = state.lobbyFixtures || [];
+    var rawList = state.lobbyFixtures || [];
+    var hiddenCount = 0;
+    var list = state.lobbyHideFinished
+      ? rawList.filter(function (f) {
+          if (isFixtureEnded(f)) { hiddenCount++; return false; }
+          return true;
+        })
+      : rawList;
     var box = $("lobbyFixturesContainer");
+    var notice = $("lobbyHiddenNotice");
+    if (notice) {
+      if (hiddenCount > 0) {
+        notice.innerHTML = '<span>🧹 已自動隱藏 <strong>' + hiddenCount + '</strong> 場已完場／已開波嘅賽事，集中顯示仲買得嘅未開波場次。</span><button type="button" class="btn btn-ghost btn-sm" onclick="AppUI.toggleHideFinished(false)">顯示全部 (' + rawList.length + "場)</button>";
+        notice.classList.remove("hidden");
+      } else {
+        notice.classList.add("hidden");
+        notice.innerHTML = "";
+      }
+    }
 
     if (!list.length) {
       var availDates = Object.keys(state.lobbyDateCounts || {}).filter(function (k) { return state.lobbyDateCounts[k] > 0; }).sort();
@@ -286,11 +464,11 @@
 
       box.innerHTML =
         '<div class="card text-center" style="padding:36px 20px;display:flex;flex-direction:column;align-items:center;gap:10px;">' +
-          '<div style="font-size:28px;">📭</div>' +
-          '<div style="font-size:14px;font-weight:800;color:#fff;">' + E.esc(state.lobbyDate) + " 暫無符合篩選條件嘅球賽</div>" +
-          '<div style="font-size:12px;color:var(--text-muted);max-width:440px;">你可以切換上方其他日期，或撳「🔄 同步最新賽程」即時拉取未來 7 日五大聯賽＋歐聯／歐霸名單。</div>' +
+          '<div style="font-size:28px;">' + (hiddenCount > 0 ? "✅" : "📭") + "</div>" +
+          '<div style="font-size:14px;font-weight:800;color:#fff;">' + E.esc(state.lobbyDate) + (hiddenCount > 0 ? (" 所有 " + hiddenCount + " 場比賽均已開波／完場") : " 暫無符合篩選條件嘅球賽") + "</div>" +
+          '<div style="font-size:12px;color:var(--text-muted);max-width:440px;">' + (hiddenCount > 0 ? "你可以切換去「明日」搵仲未開波嘅波，或者撳下面按鈕顯示已完場紀錄。" : "你可以切換上方其他日期，或撳「🔄 同步最新賽程」即時拉取未來 7 日五大聯賽＋歐聯／歐霸名單。") + "</div>" +
           '<div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:4px;">' +
-            '<button type="button" class="btn btn-primary btn-sm" onclick="AppUI.syncCloudFixtures()">🔄 同步最新賽程</button>' +
+            (hiddenCount > 0 ? '<button type="button" class="btn btn-secondary btn-sm" onclick="AppUI.toggleHideFinished(false)">👀 顯示今日已完場 (' + hiddenCount + "場)</button>" : '<button type="button" class="btn btn-primary btn-sm" onclick="AppUI.syncCloudFixtures()">🔄 同步最新賽程</button>') +
             (state.lobbyLeague !== "ALL" ? '<button type="button" class="btn btn-secondary btn-sm" onclick="AppUI.selectLobbyLeague(\'ALL\')">顯示全部聯賽</button>' : "") +
             jumpBtns +
           "</div>" +
@@ -383,11 +561,23 @@
   function selectLobbyDate(dateStr) {
     if (!dateStr) return;
     state.lobbyDate = dateStr;
+    // Automatically show finished results when user explicitly inspects past dates (e.g. Yesterday)
+    var today = API.getTodayHktStr();
+    state.lobbyHideFinished = (dateStr >= today);
+    if ($("lobbyHideFinished")) $("lobbyHideFinished").checked = state.lobbyHideFinished;
+    var scopeEl = $("screenerScopeSelect");
+    var cached = loadCachedScreener(state.lobbyDate, state.lobbyLeague, scopeEl ? scopeEl.value : "next48h");
+    state.screenerResult = cached;
+    renderScreenerPanel(cached);
     loadLobbyFixtures();
   }
 
   function selectLobbyLeague(code) {
     state.lobbyLeague = code || "ALL";
+    var scopeEl = $("screenerScopeSelect");
+    var cached = loadCachedScreener(state.lobbyDate, state.lobbyLeague, scopeEl ? scopeEl.value : "next48h");
+    state.screenerResult = cached;
+    renderScreenerPanel(cached);
     loadLobbyFixtures();
   }
 
@@ -1457,6 +1647,8 @@
     switchStudioTab: switchStudioTab, switchAnalyticsTab: switchAnalyticsTab,
     switchSetupTab: switchSetupTab, switchScoreDisplay: switchScoreDisplay,
     selectLobbyDate: selectLobbyDate, selectLobbyLeague: selectLobbyLeague,
+    toggleHideFinished: toggleHideFinished, runOffFieldScreener: runOffFieldScreener,
+    copyOffFieldScreenerPrompt: copyOffFieldScreenerPrompt, closeScreenerPanel: closeScreenerPanel,
     syncCloudFixtures: syncCloudFixtures, openFixture: openFixture,
     triggerAiAnalysis: triggerAiAnalysis, copyPromptForActiveFixture: copyPromptForActiveFixture,
     saveHkjcToCloud: saveHkjcToCloud,
@@ -1491,6 +1683,12 @@
       } else {
         showLockOverlay(false);
         loadLobbyFixtures();
+        var initScopeEl = $("screenerScopeSelect");
+        var initCached = loadCachedScreener(state.lobbyDate, state.lobbyLeague, initScopeEl ? initScopeEl.value : "next48h");
+        if (initCached) {
+          state.screenerResult = initCached;
+          renderScreenerPanel(initCached);
+        }
       }
     });
   });

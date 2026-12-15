@@ -332,6 +332,35 @@
     }
   }
 
+  function buildOffFieldScreenerPrompt(fixtures, scopeLabel) {
+    var list = (fixtures || []).map(function (f, idx) {
+      var kStr = "";
+      if (f.kickoff_utc) {
+        var d = new Date(f.kickoff_utc);
+        if (Number.isFinite(d.getTime())) {
+          var hkt = new Date(d.getTime() + 8 * 3600 * 1000);
+          kStr = hkt.toISOString().slice(5, 16).replace("T", " ") + " HKT";
+        }
+      }
+      return (idx + 1) + ". " + (f.league_name || f.league_code || "") + " ｜ " + f.home_team + " (" + (f.home_en || "") + ") vs " + f.away_team + " (" + (f.away_en || "") + ")" + (kStr ? (" ｜ 開波 " + kStr) : "");
+    });
+
+    return "你係專攻「場外因素錯價」嘅頂級足球實戰狙擊分析師。請用 Google 即時搜尋嚴格 Fact-Check 以下「未開波」足球賽事（範圍：" + (scopeLabel || "今日未開波") + "），專門幫我篩選出【擁有最多重大場外因素、已經令場波形成單邊明確投注方向】嘅 Top 3 重心場次（全部 文字用繁體中文／香港足球術語，寧缺毋濫，無明顯場外因素就唔好夾硬推）：\n\n" +
+      "【候選未開波賽事名單（共 " + list.length + " 場）】\n" +
+      (list.length ? list.join("\n") : "（暫無名單，請自動搜尋今日及明日未開波嘅歐洲五大聯賽＋歐聯／歐霸賽事）") + "\n\n" +
+      "【重點核查 6 大場外因素（必須即時搜尋核實）】\n" +
+      "1. 🚑 突發關鍵傷停／防線門將斷崖（正選龍門受傷派弱副選、雙中堅齊停、唯一純防中停賽、核心大腦缺陣）\n" +
+      "2. ⚡ 極端體能債／賽程不對稱／留力陷阱（剛踢完歐戰客場／120分鐘／10人應戰 vs 單線休足7日；或3日後有歐戰生死戰被迫輪換）\n" +
+      "3. 🔥 戰意極度不對稱（護級6分必死戰／爭冠搶分 vs 已提早出線或無欲無求）\n" +
+      "4. 🌪️ 更衣室動盪／換帥／異地主場（剛炒領隊看守教頭帶隊、將帥不和罷訓、移師中立場或閉門）\n" +
+      "5. 🌧️ 極端天氣／嚴哨微結構（嚴寒落雪 ≤2°C、暴雨爛地、特定嚴哨球證執法火爆打吡）\n" +
+      "6. 💰 聰明錢盤口異常背書（外圍尖莊／歐莊已搶先升盤或急降水確認單邊方向）\n\n" +
+      "【直接跳過（放落避坑名單）】：中游五五波、高紅牌混戰打吡、強隊讓超過 -1.75 深盤兼下週中踢歐戰。\n\n" +
+      "請清晰輸出：\n" +
+      "🏆 Top 3 最值得深入分析場次（每場列明：① 場外因素評分 0–100 ＋ S/A/B 級；② 核實咗邊幾項具體場外因素；③ 明確投注方向〔全場讓球／大小球／上半場〕；④ 開波前最後要核對嘅臨場風險）\n" +
+      "🚫 建議直接跳過嘅 3–5 場五五波／陷阱波及原因。";
+  }
+
   function parseFlexibleJson(rawText) {
     var raw = String(rawText || "").trim();
     if (!raw) throw new Error("輸入框內容為空");
@@ -348,6 +377,7 @@
 
   global.MatchPrompts = {
     build16RuleGeminiPrompt: build16RuleGeminiPrompt,
+    buildOffFieldScreenerPrompt: buildOffFieldScreenerPrompt,
     buildGeminiReviewPrompt: buildGeminiReviewPrompt,
     buildTextBriefReport: buildTextBriefReport,
     buildQuickMatchObject: buildQuickMatchObject,

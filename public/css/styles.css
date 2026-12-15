@@ -1590,4 +1590,99 @@ details.custom-details summary {
   .fixture-grid {
     grid-template-columns: 1fr;
   }
+  .sniper-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+/* ==========================================================================
+   Off-Field Factor Sniper Screener (Lobby Top Picks)
+   ========================================================================== */
+.sniper-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background:
+    radial-gradient(circle at 0% 0%, rgba(16, 185, 129, 0.14), transparent 55%),
+    rgba(10, 18, 34, 0.9);
+  border: 1px solid var(--emerald-border);
+}
+
+.sniper-panel {
+  border-radius: 18px;
+  border: 1.5px solid var(--emerald-border);
+  background:
+    radial-gradient(circle at 15% 0%, rgba(16, 185, 129, 0.14), transparent 45%),
+    radial-gradient(circle at 85% 0%, rgba(139, 92, 246, 0.12), transparent 45%),
+    linear-gradient(180deg, #0f1b30 0%, #091121 100%);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: var(--shadow-card);
+}
+
+.sniper-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.sniper-grid > * {
+  min-width: 0;
+}
+
+.sniper-card {
+  border-radius: 14px;
+  border: 1px solid var(--border-med);
+  background: rgba(11, 20, 38, 0.88);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.sniper-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--emerald);
+}
+
+.sniper-card.grade-S {
+  border-color: rgba(16, 185, 129, 0.55);
+  box-shadow: 0 0 22px rgba(16, 185, 129, 0.12);
+}
+
+.sniper-direction-box {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid var(--emerald-border);
+  font-size: 13px;
+  font-weight: 900;
+  color: #a7f3d0;
+}
+
+.factor-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.factor-chip {
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.8);
+  border: 1px solid var(--border-subtle);
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.factor-chip strong {
+  color: #fff;
 }

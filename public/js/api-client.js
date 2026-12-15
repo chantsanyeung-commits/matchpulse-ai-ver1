@@ -254,6 +254,58 @@
     });
   }
 
+  function screenDay(dateStr, leagueCode, scope) {
+    var targetDate = dateStr || getTodayHktStr();
+    var lg = (leagueCode || "ALL").toUpperCase();
+    var sc = scope === "day" ? "day" : "next48h";
+    if (clientState.mode === "cloud") {
+      return apiFetch("/api/screen-day", {
+        method: "POST",
+        body: { date: targetDate, league: lg, scope: sc }
+      });
+    }
+    // Local Demo preview of Off-Field Sniper Screener
+    var sched = (global.DEMO_DAILY_SCHEDULE || []).filter(function (f) {
+      return f.status !== "FINISHED";
+    });
+    var firstFix = sched[0] || { id: "demo-lecce-sassuolo", home_team: "萊切", away_team: "薩斯索羅", league_name: "意大利甲組聯賽", match_date: targetDate, kickoff_utc: "" };
+    return Promise.resolve({
+      ok: true,
+      localDemo: true,
+      scope: sc,
+      dateRange: targetDate,
+      screenedCount: sched.length,
+      modelUsed: "demo-sniper",
+      screenedAt: new Date().toISOString(),
+      marketSummary: "（本機示範預覽）偵測到萊切 vs 薩斯索羅同時出現「客隊正選門將腦震盪＋主隊主力中堅停賽＋護級6分戰」3 項重大場外共振，方向最為明確。",
+      topPicks: [
+        {
+          fixtureId: firstFix.id,
+          homeTeam: firstFix.home_team,
+          awayTeam: firstFix.away_team,
+          league: firstFix.league_name,
+          matchDate: firstFix.match_date,
+          kickoffUtc: firstFix.kickoff_utc || "",
+          offFieldScore: 88,
+          grade: "S",
+          factorCount: 3,
+          suggestedDirection: "全場大 2.5 球",
+          suggestedTrack: "FT O/U",
+          offFieldFactors: [
+            { type: "injury", label: "客隊正選龍門腦震盪", detail: "薩斯索羅正選杜拉迪缺陣，改派季初失誤偏多嘅副選梅歷把關。" },
+            { type: "injury", label: "主隊中堅停賽", detail: "萊切防空核心加斯柏停賽，中路防線進一步削弱。" },
+            { type: "motivation", label: "護級6分必搶戰", detail: "薩斯索羅10場不勝深陷降班區，作客無法死守必須對攻。" }
+          ],
+          oneLineVerdict: "雙防線關鍵缺人＋護級必須搶攻，場外因素高度鎖定全場大 2.5 球。",
+          caution: "請部署上 Vercel 並設定 GEMINI_API_KEY 以即時掃描最新真實賽事，或使用「📋 複製海選指令」貼去 Gemini。"
+        }
+      ],
+      avoidList: [
+        { fixtureId: "", match: "中游無欲無求五五波", reason: "欠缺明顯場外傷停或戰意不對稱，屬純五五波建議跳過。" }
+      ]
+    });
+  }
+
   function saveHkjcOdds(fixtureId, hkjcOdds, localFallbackJson, localSummary) {
     if (clientState.mode === "cloud") {
       return apiFetch("/api/save-match", {
@@ -310,6 +362,7 @@
     syncFixtures: syncFixtures,
     getAnalysis: getAnalysis,
     triggerAnalyze: triggerAnalyze,
+    screenDay: screenDay,
     saveHkjcOdds: saveHkjcOdds,
     saveManualJson: saveManualJson
   };

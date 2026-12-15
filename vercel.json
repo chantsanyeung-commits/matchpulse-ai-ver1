@@ -5,6 +5,9 @@
     "api/analyze.js": {
       "maxDuration": 60
     },
+    "api/screen-day.js": {
+      "maxDuration": 60
+    },
     "api/sync-fixtures.js": {
       "maxDuration": 30
     }
