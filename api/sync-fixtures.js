@@ -6,6 +6,7 @@
 import { sendJson, requirePrivateAccess } from "./_lib/auth.js";
 import { isSupabaseConfigured, sbUpsert } from "./_lib/supabase.js";
 import { TARGET_LEAGUES, LEAGUE_MAP, translateTeamName, toHktDateStr, getTodayHktStr, shiftDateStr } from "./_lib/leagues.js";
+import { fetchLeagueLiveOdds, findMatchingOddsEvent, parseOddsApiEvent } from "./_lib/odds.js";
 
 function mapFdStatus(st) {
   if (st === "FINISHED") return "FINISHED";
@@ -178,46 +179,22 @@ async function runInBatches(items, batchSize, worker) {
   return out;
 }
 
-async function fetchExternalOddsMap(leaguesToFetch) {
-  const oddsKey = (process.env.ODDS_API_KEY || "").trim();
-  if (!oddsKey) return {};
-  const map = {};
+async function fetchExternalOddsByLeague(leaguesToFetch) {
+  const oddsKeyEnv = (process.env.ODDS_API_KEY || "").trim();
+  if (!oddsKeyEnv) return {};
+  const byLeague = {};
   for (const lg of leaguesToFetch) {
     if (!lg.oddsKey) continue;
     try {
-      const url = `https://api.the-odds-api.com/v4/sports/${lg.oddsKey}/odds/?apiKey=${encodeURIComponent(oddsKey)}&regions=eu&markets=h2h,totals&oddsFormat=decimal`;
-      const res = await fetch(url);
-      if (!res.ok) continue;
-      const arr = await res.json();
-      if (!Array.isArray(arr)) continue;
-      for (const item of arr) {
-        const key = `${lg.code}:${String(item.home_team || "").toLowerCase().slice(0, 6)}`;
-        const books = item.bookmakers || [];
-        const pin = books.find((b) => b.key === "pinnacle") || books[0];
-        if (!pin) continue;
-        const h2h = (pin.markets || []).find((mk) => mk.key === "h2h");
-        const totals = (pin.markets || []).find((mk) => mk.key === "totals");
-        const out = { source: pin.title || "External" };
-        if (h2h && Array.isArray(h2h.outcomes)) {
-          for (const o of h2h.outcomes) {
-            if (o.name === item.home_team) out.homeWin = o.price;
-            else if (o.name === item.away_team) out.awayWin = o.price;
-            else if (o.name === "Draw") out.draw = o.price;
-          }
-        }
-        if (totals && Array.isArray(totals.outcomes)) {
-          const ov = totals.outcomes.find((o) => o.name === "Over");
-          const un = totals.outcomes.find((o) => o.name === "Under");
-          if (ov) { out.ouLine = ov.point; out.ouOver = ov.price; }
-          if (un) { out.ouUnder = un.price; }
-        }
-        map[key] = out;
+      const r = await fetchLeagueLiveOdds(lg.oddsKey, oddsKeyEnv);
+      if (r.ok && r.events.length) {
+        byLeague[lg.code] = r.events;
       }
     } catch {
       // Optional enrichment; skip errors gracefully
     }
   }
-  return map;
+  return byLeague;
 }
 
 export default async function handler(req, res) {
@@ -268,14 +245,20 @@ export default async function handler(req, res) {
     }
     if (espnCount > 0 || !fdRows) sourcesUsed.push("espn-public");
 
-    // 3. Optional Odds API enrichment (limit to top-tier + active leagues if key is configured)
-    const oddsMap = await fetchExternalOddsMap(TARGET_LEAGUES.slice(0, 12));
-    if (Object.keys(oddsMap).length > 0) {
+    // 3. Optional Odds API enrichment (1X2 + Asian Handicap spreads + exact O/U totals main line)
+    const activeLeagueCodes = new Set(allRows.map((r) => r.league_code));
+    const oddsLeagues = TARGET_LEAGUES.filter((l) => l.oddsKey && activeLeagueCodes.has(l.code)).slice(0, 14);
+    const oddsEventsByLeague = await fetchExternalOddsByLeague(oddsLeagues);
+    if (Object.keys(oddsEventsByLeague).length > 0) {
       sourcesUsed.push("the-odds-api");
       for (const row of allRows) {
-        const k = `${row.league_code}:${String(row.home_en || "").toLowerCase().slice(0, 6)}`;
-        if (oddsMap[k]) {
-          row.basic_meta = { ...(row.basic_meta || {}), preOdds: oddsMap[k] };
+        const evList = oddsEventsByLeague[row.league_code];
+        if (!evList) continue;
+        const hit = findMatchingOddsEvent(evList, row.home_en, row.away_en, row.home_team, row.away_team);
+        if (!hit) continue;
+        const parsed = parseOddsApiEvent(hit);
+        if (parsed && parsed.odds) {
+          row.basic_meta = { ...(row.basic_meta || {}), preOdds: parsed.odds };
         }
       }
     }

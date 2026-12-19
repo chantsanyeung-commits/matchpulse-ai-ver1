@@ -746,10 +746,40 @@
   // -------------------------------------------------------------------------
   // Open Fixture from Daily Lobby (0s Cache Hit OR On-Demand Launchpad)
   // -------------------------------------------------------------------------
+  function formatLiveOddsSummary(o) {
+    if (!o || typeof o !== "object") return "";
+    var parts = [];
+    if (o.homeWin && o.draw && o.awayWin) {
+      parts.push("1X2 " + Number(o.homeWin).toFixed(2) + "/" + Number(o.draw).toFixed(2) + "/" + Number(o.awayWin).toFixed(2));
+    }
+    if (o.ahLine != null && o.ahHome && o.ahAway) {
+      var ln = Number(o.ahLine);
+      parts.push("讓球 " + (ln > 0 ? "+" + ln : ln) + " (" + Number(o.ahHome).toFixed(2) + "/" + Number(o.ahAway).toFixed(2) + ")");
+    }
+    if (o.ouLine != null && o.ouOver && o.ouUnder) {
+      parts.push("大小球 " + o.ouLine + " (" + Number(o.ouOver).toFixed(2) + "/" + Number(o.ouUnder).toFixed(2) + ")");
+    }
+    return parts.join(" ｜ ");
+  }
+
+  function renderLaunchpadLiveOddsBadge(preOdds) {
+    var el = $("uaLiveOddsBadge");
+    if (!el) return;
+    var txt = formatLiveOddsSummary(preOdds);
+    if (!txt) {
+      el.classList.add("hidden");
+      el.textContent = "";
+      return;
+    }
+    el.textContent = "📡 " + ((preOdds && preOdds.source) || "外圍實盤") + "：" + txt;
+    el.classList.remove("hidden");
+  }
+
   function clearLaunchpadHkjc() {
     ["uaAhLine", "uaAhHome", "uaAhAway", "uaOuLine", "uaOuOver", "uaOuUnder"].forEach(function (id) {
       if ($(id)) $(id).value = "";
     });
+    renderLaunchpadLiveOddsBadge(null);
   }
 
   function clearPrefilledHkjcSilent() {
@@ -815,6 +845,7 @@
             $("uaTitle").textContent = f.home_team + " VS " + f.away_team;
             $("topMatchName").textContent = f.home_team + " VS " + f.away_team;
             $("topMatchSub").textContent = (f.league_name || "") + " · 尚未生成分析";
+            renderLaunchpadLiveOddsBadge(f.basic_meta && f.basic_meta.preOdds ? f.basic_meta.preOdds : null);
           }
           switchView("predict");
         }
@@ -1977,6 +2008,106 @@
     setHkjcSourceBadge("external");
     recalculate();
   }
+
+  function fetchLiveExternalOdds(fromLaunchpad) {
+    var f = state.activeFixture;
+    var m = state.currentMatch;
+    var payload = fromLaunchpad
+      ? (f ? { fixtureId: f.id, leagueCode: f.league_code, leagueName: f.league_name, homeTeam: f.home_team, awayTeam: f.away_team, homeEn: f.home_en, awayEn: f.away_en } : null)
+      : (m ? {
+          fixtureId: (f && isSameTeam(f.home_team, m.homeTeam) && isSameTeam(f.away_team, m.awayTeam)) ? f.id : null,
+          leagueCode: (f && isSameTeam(f.home_team, m.homeTeam) && isSameTeam(f.away_team, m.awayTeam)) ? f.league_code : "",
+          leagueName: m.league || (f && f.league_name) || "",
+          homeTeam: m.homeTeam || "",
+          awayTeam: m.awayTeam || "",
+          homeEn: m.homeEnglishName || (f && f.home_en) || "",
+          awayEn: m.awayEnglishName || (f && f.away_en) || ""
+        } : null);
+
+    if (!payload || (!payload.homeTeam && !payload.homeEn)) {
+      showToast("⚠️ 請先揀選或載入一場球賽！", true);
+      return;
+    }
+
+    var btn = $(fromLaunchpad ? "btnUaFetchLiveOdds" : "btnFetchLiveOdds");
+    var origText = btn ? btn.textContent : "";
+    if (btn) { btn.disabled = true; btn.textContent = "⏳ 拉取實盤中..."; }
+
+    API.fetchLiveOdds(payload).then(function (res) {
+      if (btn) { btn.disabled = false; btn.textContent = origText; }
+      var live = res && res.odds;
+      if (!live) { showToast("⚠️ 未能讀取有效外圍實盤。", true); return; }
+
+      var summaryStr = formatLiveOddsSummary(live);
+      var remTxt = res.remainingRequests != null ? ("（本月剩餘額度 " + res.remainingRequests + "）") : "";
+
+      if (fromLaunchpad) {
+        if (state.activeFixture) {
+          state.activeFixture.basic_meta = Object.assign({}, state.activeFixture.basic_meta || {}, { preOdds: live });
+        }
+        renderLaunchpadLiveOddsBadge(live);
+        showToast("✅ 已抓到當刻實盤：" + summaryStr + remTxt, false);
+        return;
+      }
+
+      if (state.currentMatch) {
+        var cur = state.currentMatch;
+        var prevEx = cur.externalOdds || {};
+        cur.externalOdds = Object.assign({}, prevEx, {
+          source: live.source || prevEx.source || "Pinnacle 實時外圍",
+          homeWin: live.homeWin != null ? live.homeWin : prevEx.homeWin,
+          draw: live.draw != null ? live.draw : prevEx.draw,
+          awayWin: live.awayWin != null ? live.awayWin : prevEx.awayWin,
+          ahLine: live.ahLine != null ? live.ahLine : prevEx.ahLine,
+          ahHome: live.ahHome != null ? live.ahHome : prevEx.ahHome,
+          ahAway: live.ahAway != null ? live.ahAway : prevEx.ahAway,
+          ouLine: live.ouLine != null ? live.ouLine : prevEx.ouLine,
+          ouOver: live.ouOver != null ? live.ouOver : prevEx.ouOver,
+          ouUnder: live.ouUnder != null ? live.ouUnder : prevEx.ouUnder
+        });
+
+        var lm = E.normalizeLineMovement(cur);
+        if (!lm.opening || (lm.opening.homeWin == null && lm.opening.ahLine == null && lm.opening.ouLine == null)) {
+          lm.opening = Object.assign({}, lm.closing || {});
+        }
+        lm.closing = Object.assign({}, lm.closing || {}, {
+          homeWin: cur.externalOdds.homeWin,
+          draw: cur.externalOdds.draw,
+          awayWin: cur.externalOdds.awayWin,
+          ahLine: cur.externalOdds.ahLine,
+          ahHome: cur.externalOdds.ahHome,
+          ahAway: cur.externalOdds.ahAway,
+          ouLine: cur.externalOdds.ouLine
+        });
+        if (Array.isArray(res.bookmakers) && res.bookmakers.length) {
+          var existingMap = {};
+          (lm.bookmakers || []).forEach(function (b) {
+            if (b && b.name) existingMap[String(b.name).toLowerCase()] = b;
+          });
+          lm.bookmakers = res.bookmakers.map(function (nb) {
+            var old = existingMap[String(nb.name || "").toLowerCase()];
+            return Object.assign({}, nb, old ? { open1x2: old.open1x2 || nb.open1x2, openAh: old.openAh || nb.openAh, openOu: old.openOu || nb.openOu } : {});
+          });
+        }
+
+        // Only update dashboard odds inputs when displaying external reference (never overwrite genuine HKJC odds!)
+        if (state.hkjcOddsSource === "external") {
+          if (cur.externalOdds.ahLine != null) $("inAhLine").value = String(cur.externalOdds.ahLine);
+          if (cur.externalOdds.ahHome != null) $("inAhHomeOdds").value = String(cur.externalOdds.ahHome);
+          if (cur.externalOdds.ahAway != null) $("inAhAwayOdds").value = String(cur.externalOdds.ahAway);
+          if (cur.externalOdds.ouLine != null) $("inOuLine").value = String(cur.externalOdds.ouLine);
+          if (cur.externalOdds.ouOver != null) $("inOuOverOdds").value = String(cur.externalOdds.ouOver);
+          if (cur.externalOdds.ouUnder != null) $("inOuUnderOdds").value = String(cur.externalOdds.ouUnder);
+        }
+
+        recalculate();
+        showToast("✅ 已更新當刻外圍實盤並重算：" + summaryStr + remTxt, false);
+      }
+    }).catch(function (err) {
+      if (btn) { btn.disabled = false; btn.textContent = origText; }
+      handleApiError(err);
+    });
+  }
   function clearHkjcOdds() {
     ["inAhHomeOdds", "inAhAwayOdds", "inOuOverOdds", "inOuUnderOdds", "inHtAhHomeOdds", "inHtAhAwayOdds", "inHtOuOverOdds", "inHtOuUnderOdds"].forEach(function (id) { $(id).value = ""; });
     setHkjcSourceBadge("manual");
@@ -2014,6 +2145,7 @@
     toggleAbsent: toggleAbsent, cycleAbsentRole: cycleAbsentRole,
     cycleReplacementGrade: cycleReplacementGrade, removeAbsent: removeAbsent,
     addCustomAbsent: addCustomAbsent, fillExternalToHkjc: fillExternalToHkjc,
+    fetchLiveExternalOdds: fetchLiveExternalOdds,
     clearHkjcOdds: clearHkjcOdds, parseAndLoadJson: parseAndLoadJson,
     exportCurrentMatchJson: exportCurrentMatchJson, createQuickMatch: createQuickMatch,
     loadDemo: loadDemo, loadFromHistory: loadFromHistory, deleteHistory: deleteHistory,

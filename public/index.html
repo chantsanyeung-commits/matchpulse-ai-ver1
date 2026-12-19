@@ -286,8 +286,11 @@
               </div>
             </div>
 
+            <div id="uaLiveOddsBadge" class="card-subtle hidden" style="border-color:var(--cyan-border);font-size:12px;color:#cffafe;text-align:center;padding:8px 12px;"></div>
+
             <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:10px;padding-top:4px;">
               <button type="button" class="btn btn-primary btn-lg" onclick="AppUI.triggerAiAnalysis(false)">⚡ 一鍵 AI 聯網搜料 ＆ 預測賽果</button>
+              <button id="btnUaFetchLiveOdds" type="button" class="btn btn-secondary" onclick="AppUI.fetchLiveExternalOdds(true)">📡 查當刻外圍盤 (Pinnacle)</button>
               <button type="button" class="btn btn-indigo" onclick="AppUI.copyPromptForActiveFixture()">📋 複製 16 大鐵律指令（手動問 Gemini）</button>
               <button type="button" class="btn btn-secondary" onclick="AppUI.openRepasteJson()">📥 直接貼上 JSON 綁定此場</button>
             </div>
@@ -466,6 +469,7 @@
               </div>
               <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
                 <span id="hkjcOddsSourceBadge" class="pill">ℹ️ 暫以外圍基準盤作參考</span>
+                <button id="btnFetchLiveOdds" type="button" class="btn btn-secondary btn-sm" onclick="AppUI.fetchLiveExternalOdds(false)">📡 拉取當刻外圍盤</button>
                 <button type="button" class="btn btn-amber btn-sm" onclick="AppUI.saveHkjcToCloud()">💾 儲存馬會賠率</button>
                 <button type="button" class="btn btn-secondary btn-sm" onclick="AppUI.fillExternalToHkjc()">🔄 帶入外圍盤</button>
                 <button type="button" class="btn btn-ghost btn-sm" onclick="AppUI.clearHkjcOdds()">🧹 清空</button>
@@ -925,10 +929,10 @@
     </div>
   </div>
 
-  <script src="js/demos.js?v=4.3"></script>
-  <script src="js/engine.js?v=4.3"></script>
-  <script src="js/prompts.js?v=4.3"></script>
-  <script src="js/api-client.js?v=4.3"></script>
-  <script src="js/ui.js?v=4.3"></script>
+  <script src="js/demos.js?v=4.4"></script>
+  <script src="js/engine.js?v=4.4"></script>
+  <script src="js/prompts.js?v=4.4"></script>
+  <script src="js/api-client.js?v=4.4"></script>
+  <script src="js/ui.js?v=4.4"></script>
 </body>
 </html>

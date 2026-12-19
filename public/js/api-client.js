@@ -385,6 +385,13 @@
     return Promise.resolve({ ok: true, localSaved: true, fixtureId: fid, analyzedAt: nowIso });
   }
 
+  function fetchLiveOdds(payload) {
+    if (clientState.mode !== "cloud") {
+      return Promise.reject(new Error("目前處於本機示範模式；部署至 Vercel 並設定免費 ODDS_API_KEY 後即可一鍵拉取 Pinnacle 當刻讓球＋大小球主線。"));
+    }
+    return apiFetch("/api/live-odds", { method: "POST", body: payload || {} });
+  }
+
   global.ApiClient = {
     getState: function () { return Object.assign({}, clientState); },
     getTodayHktStr: getTodayHktStr,
@@ -398,6 +405,7 @@
     triggerAnalyze: triggerAnalyze,
     screenDay: screenDay,
     saveHkjcOdds: saveHkjcOdds,
-    saveManualJson: saveManualJson
+    saveManualJson: saveManualJson,
+    fetchLiveOdds: fetchLiveOdds
   };
 })(window);

@@ -28,8 +28,10 @@ function extractJsonObject(rawText) {
 function buildServerAnalysisPrompt(fixture, hkjcOdds) {
   const preOdds = fixture.basic_meta?.preOdds || null;
   const preOddsLine = preOdds
-    ? `已同步外圍參考：${preOdds.source || "External"} 1X2=${preOdds.homeWin || "--"}/${preOdds.draw || "--"}/${preOdds.awayWin || "--"}, 大細=${preOdds.ouLine || "2.5"} (${preOdds.ouOver || "--"}/${preOdds.ouUnder || "--"})`
-    : "暫無預載外圍賠率，請即時搜尋 Pinnacle / Bet365 / 中小歐莊初尾盤。";
+    ? `已同步外圍實盤（必須優先沿用此精確球線與讓球主線，嚴禁盲目套用 2.75）：${preOdds.source || "External"} 1X2=${preOdds.homeWin ?? "--"}/${preOdds.draw ?? "--"}/${preOdds.awayWin ?? "--"}` +
+      (preOdds.ahLine != null ? `, 讓球=${preOdds.ahLine > 0 ? "+" + preOdds.ahLine : preOdds.ahLine} (${preOdds.ahHome ?? "--"}/${preOdds.ahAway ?? "--"})` : "") +
+      (preOdds.ouLine != null ? `, 大細=${preOdds.ouLine} (${preOdds.ouOver ?? "--"}/${preOdds.ouUnder ?? "--"})` : "")
+    : "暫無預載外圍賠率，請即時搜尋 Pinnacle / Bet365 / 皇冠／澳彩當刻真實亞洲讓球與大小球主線（切忌盲目預設 2.75，須核實係 2.0 / 2.25 / 2.5 / 2.75 / 3.0 定 3.25）。";
 
   const hkjcLine = hkjcOdds
     ? `用戶已填香港馬會實盤：讓球 ${hkjcOdds.ahLine ?? "--"} (${hkjcOdds.ahHome ?? "--"}/${hkjcOdds.ahAway ?? "--"})，大小球 ${hkjcOdds.ouLine ?? "--"} (${hkjcOdds.ouOver ?? "--"}/${hkjcOdds.ouUnder ?? "--"})`
